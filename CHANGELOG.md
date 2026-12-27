@@ -1,5 +1,17 @@
 # 변경 내역
 
+## 1.3.2-2 (리눅스 파일만 다시 · Linux files only, 2026-12-27)
+- **켤 때 나오는 로고에 흰 줄이 뒤엉켜 보이던 것을 고쳤습니다**
+- **KDE Plasma 의 작업 표시줄과 앱 메뉴에 아이콘이 비어 보이던 것을 고쳤습니다.** 한 번 켜면 이미 있던 메뉴 항목도 고쳐집니다
+- 글자 칸에 커서가 있는 동안 CPU 를 2% 쯤 쓰던 것을 고쳤습니다. 한글 입력기(ibus · fcitx)를 데스크톱이 알려 주지 않아도 찾습니다
+- 1.3.2 의 리눅스 파일을 바꿔 올린 것이라 먼저 받은 것은 스스로 알아채지 못합니다. 새 NowDock L 이 업데이트로 보여 주고, 아니면 한 번 직접 받아 주세요. rpm 은 `sudo dnf install ./파일.rpm`
+
+---
+- **The logo at start is no longer a tangle of white lines**
+- **The icon no longer stays empty in the KDE Plasma task bar and app menu.** Opening the app once also repairs the existing menu entry
+- A window with the cursor in a text box no longer uses about 2% CPU. The input method (ibus, fcitx) is found even if the desktop does not announce it
+- The Linux files of 1.3.2 were replaced, which an earlier download cannot notice. The new NowDock L shows it as an update; otherwise please download it once. For the rpm: `sudo dnf install ./file.rpm`
+
 ## 1.3.2 (2026-12-27) — 설정과 파일을 잃지 않게 · No more lost settings or files
 **업데이트한 뒤 SyncPier 를 한 번 열어 주세요.** 1.3.1 까지는 서버의 사용자 목록이 지워질 수 있었습니다. 지워진 것으로 보이면 전에 접속하던 이름을 알려 드립니다. 비밀번호는 되살릴 수 없어 그 사용자는 다시 만들어야 합니다. 사용자가 그대로 보이면 하실 일이 없습니다.
 - **사용자 목록이 지워지던 문제를 고쳤습니다 (PC).** 다른 기기가 로그인하는 순간과 겹치면 서버가 설정을 못 읽고 기본값으로 다시 켜졌고, 드물게 사용자와 포트 설정이 지워졌습니다
