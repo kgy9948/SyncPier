@@ -46,9 +46,10 @@ namespace SNCNow
             FileSystemEventHandler h = (s, e) =>
             {
                 if (string.Equals(e.Name, "role.json", StringComparison.OrdinalIgnoreCase)) { tr?.Dispose(); tr = new System.Threading.Timer(_ => { try { Role(); } catch (Exception ex) { Kit.Log("role.json: " + ex.Message); } }, null, 100, Timeout.Infinite); return; }
+                if (string.Equals(e.Name, "bans.json", StringComparison.OrdinalIgnoreCase)) { try { Hub.LoadBans(); } catch (Exception ex) { Kit.Log("bans.json: " + ex.Message); } return; }
                 if (!string.Equals(e.Name, "server.json", StringComparison.OrdinalIgnoreCase)) return;
                 t?.Dispose();
-                t = new System.Threading.Timer(_ => { try { var c = ServerConfig.Reload(); if (c == null) return; Hub.Config = c; Servers.Apply(); } catch { } }, null, 400, Timeout.Infinite);
+                t = new System.Threading.Timer(_ => { try { lock (Hub.ConfigLock) { var c = ServerConfig.Reload(); if (c == null) return; Hub.Adopt(c); } Servers.Apply(); } catch { } }, null, 400, Timeout.Infinite);
             };
             w.Changed += h; w.Created += h; w.Renamed += (s, e) => h(s, e);
 #if LINUX
@@ -271,6 +272,8 @@ namespace SNCNow
                 case "pasv-min": c.PasvMin = P(); break; case "pasv-max": c.PasvMax = P(); break;
                 case "name": c.ServerName = v; break;
                 case "recycle": c.Recycle = B(); break;
+                case "keep-free": if (!int.TryParse(v, out var kf) || kf < 0) throw new Exception(I18n.T("남겨 둘 공간을 MB 로 주세요 (0 = 끝까지 씀).")); c.KeepFreeMB = kf; break;
+                case "links-out": Vfs.LinksOut = B(); Cli.Out(k + " = " + v + "  (" + I18n.T("실행 중인 SyncPier 는 다시 시작하면 따릅니다") + ")"); return 0;
                 case "allow-ips": case "deny-ips":
                     {
                         var bad = IpList.Invalid(v);

@@ -83,6 +83,7 @@ namespace NowNet
         // ───────── 끝 ─────────
         static void Drop(Rec r)
         {
+            if (Versions.On && r.Real.Length > 0 && File.Exists(r.Aside) && Versions.Put(r.Real, r.Aside, r.User)) { Forget(r); return; }
             if (TryDelete(r.Aside)) { Forget(r); return; }
             r.Real = ""; Write(r);   // 지금은 못 지움(백신 · 색인): 다음에 켤 때
         }
@@ -219,9 +220,10 @@ namespace NowNet
         /// <summary>덮일 파일 · 폴더를 잠깐 옆으로. 일이 되면 Commit(휴지통 또는 지우기), 안 되면 Dispose 가 되돌려 놓음</summary>
         internal sealed class Hold : IDisposable
         {
-            readonly string _real, _aside; readonly bool _dir; Rec _r; bool _ok;
-            public Hold(string real)
+            readonly string _real, _aside, _user; readonly bool _dir; Rec _r; bool _ok;
+            public Hold(string real, string user)
             {
+                _user = user;
                 _real = real; _dir = Directory.Exists(real); _aside = Path.Combine(Path.GetDirectoryName(real), Pre + Guid.NewGuid().ToString("N").Substring(0, 8) + Ext);
                 if (!_dir) { _r = new Rec { Real = real, Aside = _aside }; try { _r.Attr = (int)File.GetAttributes(real); } catch (IOException) { } Write(_r); }
                 try { Move(_real, _aside); } catch { if (_r != null) Forget(_r); throw; }
@@ -230,6 +232,9 @@ namespace NowNet
             public void Commit()
             {
                 _ok = true; bool sent = false;
+                if (Versions.On)
+                    if (!_dir) { if (Versions.Put(_real, _aside, _user)) { if (_r != null) Forget(_r); return; } }
+                    else if (Versions.PutTree(_aside, _real, _user)) try { Directory.Delete(_aside, true); return; } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Kit.Log("덮인 것 지우기 실패: " + ex.Message); }
                 if (Hub.Config.Recycle) try { var n = Free(_real); Move(_aside, n); if (_r != null) Forget(_r); sent = Recycle.Send(n); if (!sent) { if (_dir) Directory.Delete(n, true); else TryDelete(n); } return; } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { if (sent) return; }
                 try { if (_dir) Directory.Delete(_aside, true); else if (!TryDelete(_aside)) { _r.Real = ""; Write(_r); return; } } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Kit.Log("덮인 것 지우기 실패: " + ex.Message); }
                 if (_r != null) Forget(_r);

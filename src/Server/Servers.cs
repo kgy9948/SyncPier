@@ -45,7 +45,7 @@ namespace NowNet
             if (Background.Attached) { Changed?.Invoke(); return; }   // 뒤에서 도는 서버가 server.json 을 보고 스스로 바꿈
             lock (typeof(Servers))
             {
-                if (On && !_recovered) { _recovered = true; Keep.Recover(); }
+                if (On && !_recovered) { _recovered = true; Keep.Recover(); Hub.LoadBans(); }
                 Throttle.ApplyProcess();
                 foreach (var l in All)
                 {

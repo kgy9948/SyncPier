@@ -92,6 +92,7 @@ tr.it:hover td{background:var(--hover)}tr.it.sel td{background:var(--sel)}
 @media (max-width:760px){.side{display:none}.main{padding:16px}.grid2{grid-template-columns:1fr}.fl .c-m{display:none}.mobnav{display:flex!important}}
 .mobnav{display:none;gap:6px;overflow:auto;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
 input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px;cursor:pointer;vertical-align:middle;margin:0}
+@media(max-width:560px){#topRole{display:none}#filter{flex:1 1 100%!important;order:-1}}
 </style>
 </head>
 <body>
@@ -127,6 +128,8 @@ input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px;cursor:point
       <button class="btn" id="bRefresh" data-t>새로 고침</button>
       <input class="in grow" id="filter" data-ph="이 폴더에서 찾기">
       <button class="btn" id="bNew" data-t>새 폴더</button>
+      <button class="btn" id="bDrop" data-t>받기함</button>
+      <button class="btn hidden" id="bGone" data-t>지운 파일</button>
       <button class="btn" id="bLinks" data-t>내 링크</button>
       <button class="btn pri" id="bUpload" data-t>올리기</button>
       <input type="file" id="fileIn" multiple class="hidden">
@@ -135,6 +138,7 @@ input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px;cursor:point
       <span id="selInfo"></span><span class="grow"></span>
       <button class="btn" id="bDl" data-t>받기</button>
       <button class="btn" id="bShare" data-t>링크</button>
+      <button class="btn hidden" id="bOld" data-t>앞의 버전</button>
       <button class="btn" id="bRen" data-t>이름 바꾸기</button>
       <button class="btn danger" id="bDel" data-t>지우기</button>
     </div>
@@ -179,7 +183,7 @@ const EN = {"공유된 파일에 접속합니다":"Sign in to the shared files",
 "동시 연결":"Connections","이 사용자만 따로 제한":"Separate limits for this user","0 = 제한 없음":"0 = no limit","저장":"Save","만들기":"Create","지금 접속한 사람이 없습니다":"Nobody is connected",
 "프로토콜":"Protocol","주소":"Address","시작":"Since","올림":"Up","받음":"Down","하는 일":"Activity","끊기":"Disconnect","시각":"Time","내용":"Event",
 "포트 · 프로토콜":"Ports · Protocols","보안":"Security","같은 네트워크(LAN · VPN)에서만 접속 허용":"Allow only the same network (LAN · VPN)","FTP 는 암호화(FTPS) 연결만 받기":"FTP: require encryption (FTPS)",
-"WebDAV 를 HTTPS 로":"WebDAV over HTTPS","웹을 HTTPS 로 (자체 서명 인증서)":"Web over HTTPS (self-signed)","같은 네트워크의 다른 기기가 이 서버를 찾을 수 있게":"Let ClientNow on this network discover this server",
+"WebDAV 를 HTTPS 로":"WebDAV over HTTPS","웹을 HTTPS 로 (자체 서명 인증서)":"Web over HTTPS (self-signed)","같은 네트워크의 다른 기기가 이 서버를 찾을 수 있게":"Let SyncPier on this network find this server",
 "서버 이름":"Server name","트래픽 · 리소스":"Traffic · Resources","사용량":"Usage","제한 없음 (최고 속도)":"No limit (full speed)","균형 (다른 작업 먼저)":"Balanced (other apps first)","절약 (백그라운드)":"Saver (background)","직접 설정":"Custom",
 "내려받기 전체 (MB/s)":"Total download (MB/s)","올리기 전체 (MB/s)":"Total upload (MB/s)","연결 하나당 (MB/s)":"Per connection (MB/s)","사용자 한 명당 (MB/s)":"Per user (MB/s)","전체 동시 연결":"Max connections","사용자당 동시 연결":"Connections per user",
 "CPU 우선순위":"CPU priority","낮음":"Low","낮은 편":"Below normal","보통":"Normal","높은 편":"Above normal","효율 모드":"Efficiency mode","관리자 비밀번호":"Administrator password","지금 비밀번호":"Current password","새 비밀번호 (8자 이상)":"New password (8+ characters)",
@@ -191,7 +195,10 @@ const EN = {"공유된 파일에 접속합니다":"Sign in to the shared files",
 "폴더는 ZIP 으로 받습니다.":"Folders are downloaded as ZIP.","아직 없습니다":"None yet","끝남":"Ended","{0} 까지":"until {0}","{0}번 받음":"{0} download(s)","링크를 끊을까요?":"Disable this link?",
 "{0}개를 지울까요? Windows 휴지통으로 갑니다.":"Delete {0} item(s)? They go to the Windows Recycle Bin.","휴지통으로 지우기":"Delete to Recycle Bin","허용 주소":"Allowed addresses","차단 주소":"Blocked addresses",
 "주소 또는 범위(CIDR)를 쉼표로 — 예: 192.168.0.20, 10.0.0.0/8. 허용을 적으면 그 주소에서만 (이 PC 자신은 늘 허용).":"Addresses or CIDR ranges separated by commas — e.g. 192.168.0.20, 10.0.0.0/8. If allowed addresses are set, only they can connect (this PC is always allowed).",
-"공유 링크 (웹)":"Share links (web)","사용 기한":"Expires on","기한 지남":"Expired","비우면 기한 없음":"Leave empty for no expiry","too many links":"Too many links (max 200)"};
+"공유 링크 (웹)":"Share links (web)","사용 기한":"Expires on","기한 지남":"Expired","비우면 기한 없음":"Leave empty for no expiry","too many links":"Too many links (max 200)",
+"받기함":"Drop box","받기함 만들기":"New drop box","받기함 닫기":"Close","{0} 에 받습니다. 주소를 받은 사람은 로그인 없이 올리기만 할 수 있고, 안에 무엇이 있는지는 볼 수 없습니다.":"Files arrive in {0}. Anyone with the address can upload without signing in, but cannot see what is inside.","안내 글 (올리는 사람에게 보임)":"Title (shown to the sender)","모두 합쳐 (GB)":"Total size (GB)","로그인 없이 이 주소로 올릴 수 있습니다. 주소는 지금만 보이니 복사해 두세요.":"Anyone with this address can upload without signing in. The address is shown only now — copy it.","{0}개 받음 · {1} / {2}":"{0} received · {1} / {2}","이 받기함을 닫을까요? 받은 파일은 그대로 있습니다.":"Close this drop box? Files already received stay.",
+"지운 파일":"Deleted files","앞의 버전":"Earlier versions","되돌리기":"Restore","되돌렸습니다":"Restored","남은 것이 없습니다":"Nothing kept","지금 파일도 앞의 버전으로 남습니다.":"The current file is kept as an earlier version too.","서버가 덮이거나 지워진 파일의 앞의 내용을 남겨 둡니다.":"The server keeps the previous content of files that were overwritten or deleted.","{0}개를 지울까요? 앞의 버전으로 남습니다.":"Delete {0} item(s)? They are kept as earlier versions.",
+"덮이거나 지워진 파일의 앞의 버전 남기기":"Keep earlier versions of overwritten and deleted files","남기는 날 수":"Days to keep","파일마다 몇 개까지":"Versions per file","디스크에 남겨 둘 공간 (MB)":"Keep free on disk (MB)","받기함 (웹)":"Drop boxes (web)"};
 const LANG = (navigator.language||"ko").toLowerCase().startsWith("ko") ? "ko" : "en";
 const T = (s,...a) => { let r = LANG==="en" && EN[s] ? EN[s] : s; a.forEach((v,i)=> r = r.replace("{"+i+"}", v)); return r; };
 document.documentElement.lang = LANG;
@@ -312,12 +319,12 @@ function render(){
   }
   $("empty").classList.toggle("hidden", list.length > 0);
   document.querySelectorAll(".fl th.s").forEach(th => { const base = th.textContent.replace(/ [▲▼]$/,""); th.textContent = base + (th.dataset.k===sortK ? (sortD>0?" ▲":" ▼") : ""); });
-  $("bNew").disabled = $("bUpload").disabled = !canWrite; $("bUp").disabled = cwd === "/";
+  $("bNew").disabled = $("bUpload").disabled = $("bDrop").disabled = !canWrite; $("bGone").classList.toggle("hidden", !(me && me.versions)); $("bUp").disabled = cwd === "/";
   upd();
 }
 function upd(){
   const n = sel.size; $("selBar").classList.toggle("hidden", n===0); $("selInfo").textContent = T("{0}개 선택", n);
-  $("bRen").disabled = n !== 1 || !canWrite; $("bDel").disabled = !canWrite; $("bShare").disabled = n !== 1; $("selAll").checked = n>0 && n===items.length;
+  $("bRen").disabled = n !== 1 || !canWrite; $("bDel").disabled = !canWrite; $("bShare").disabled = n !== 1; $("bOld").classList.toggle("hidden", !(me && me.versions)); $("bOld").disabled = n !== 1 || items.find(i=>i.n===[...sel][0])?.d; $("selAll").checked = n>0 && n===items.length;
 }
 document.querySelectorAll(".fl th.s").forEach(th => th.onclick = () => { const k = th.dataset.k; if (sortK===k) sortD = -sortD; else { sortK = k; sortD = 1; } render(); });
 $("selAll").onclick = e => { sel = new Set(e.target.checked ? items.map(i=>i.n) : []); render(); };
@@ -326,7 +333,7 @@ $("bRefresh").onclick = () => go(cwd);
 $("bUp").onclick = () => go(cwd.replace(/\/[^/]*$/,"") || "/");
 $("bNew").onclick = async () => { const n = await ask(T("새 폴더 이름")); if (!n) return; try { await api("mkdir", {p:J(cwd,n)}); go(cwd); } catch (x) { toast(x.message); } };
 $("bRen").onclick = async () => { const o = [...sel][0]; const n = await ask(T("새 이름"), o); if (!n || n===o) return; try { await api("mv", {from:J(cwd,o), to:J(cwd,n)}); go(cwd); } catch (x) { toast(x.message); } };
-$("bDel").onclick = async () => { if (!await confirmBox(T(me && me.recycle ? "{0}개를 지울까요? Windows 휴지통으로 갑니다." : "{0}개를 지울까요? 되돌릴 수 없습니다.", sel.size), true)) return; try { await api("rm", {ps:[...sel].map(n=>J(cwd,n))}); go(cwd); } catch (x) { toast(x.message); go(cwd); } };
+$("bDel").onclick = async () => { if (!await confirmBox(T(me && me.versions ? "{0}개를 지울까요? 앞의 버전으로 남습니다." : me && me.recycle ? "{0}개를 지울까요? Windows 휴지통으로 갑니다." : "{0}개를 지울까요? 되돌릴 수 없습니다.", sel.size), true)) return; try { await api("rm", {ps:[...sel].map(n=>J(cwd,n))}); go(cwd); } catch (x) { toast(x.message); go(cwd); } };
 $("bDl").onclick = () => {
   const ns = [...sel], one = ns.length===1 && !items.find(i=>i.n===ns[0]).d;
   const a = h("a",{href: one ? "/dl?p="+encodeURIComponent(J(cwd,ns[0])) : "/zip?" + ns.map(n=>"p="+encodeURIComponent(J(cwd,n))).join("&"), download:""});
@@ -365,6 +372,27 @@ $("bLinks").onclick = async () => {
   load();
   await modal(T("내 링크"), host, [{t:T("닫기")}]);
 };
+function copyBox(url){ const box = h("input",{class:"in",style:"width:min(460px,84vw)",value:url,readonly:true}); return h("div",null, box, h("div",{class:"row",style:"margin-top:10px"}, h("button",{class:"btn pri",type:"button",onclick:async()=>{ try { await navigator.clipboard.writeText(url); } catch { box.select(); document.execCommand("copy"); } toast(T("복사했습니다")); }},T("복사")))); }
+function dropRow(l, off){ return h("div",{class:"row",style:"justify-content:space-between;flex-wrap:nowrap;padding:6px 0;border-bottom:1px solid var(--line)"}, h("div",{style:"min-width:0"}, h("div",{style:"overflow:hidden;text-overflow:ellipsis;white-space:nowrap",title:l.path}, (l.title ? l.title + " — " : "") + l.path), h("div",{class:"sub",style:"font-size:12px"}, (l.dead ? T("끝남") : T("{0} 까지", l.expires.slice(0,16))) + " · " + T("{0}개 받음 · {1} / {2}", l.files, size(l.bytes), size(l.maxMB*1048576)))),
+  h("button",{class:"btn danger",style:"height:28px",onclick:async()=>{ if (!await confirmBox(T("이 받기함을 닫을까요? 받은 파일은 그대로 있습니다."), true)) return; await off(l.id); }},T("받기함 닫기"))); }
+// ───── 받기함: 로그인 없이 올리기만 하는 주소 ─────
+$("bDrop").onclick = async () => {
+  const list = h("div",{style:"max-height:30vh;overflow:auto;margin-top:16px"}); const load = async () => { list.innerHTML = ""; try { (await api("drops")).links.forEach(l => list.append(dropRow(l, async id => { await api("undrop",{id}); load(); }))); } catch (x) { toast(x.message); } }; load();
+  const days = h("select",{class:"in"}); [[1,"1일"],[7,"7일"],[30,"30일"]].forEach(([v,t]) => days.append(h("option",{value:v},T(t)))); days.value = 7; const gb = h("input",{class:"in",type:"number",min:0.1,step:0.1,value:2,style:"width:110px"}), title = h("input",{class:"in",maxlength:80});
+  const body = h("div",{style:"width:min(520px,86vw)"}, h("div",{class:"sub"},T("{0} 에 받습니다. 주소를 받은 사람은 로그인 없이 올리기만 할 수 있고, 안에 무엇이 있는지는 볼 수 없습니다.", cwd)), h("div",{class:"grid2"}, h("span",null,T("안내 글 (올리는 사람에게 보임)")), title, h("span",null,T("기한")), days, h("span",null,T("모두 합쳐 (GB)")), gb), list);
+  if (!await modal(T("받기함 만들기"), body, [{t:T("취소"),v:false},{t:T("만들기"),pri:true}])) return;
+  try { const j = await api("drop", {p:cwd, title:title.value, days:+days.value, mb:Math.max(1, Math.round((+gb.value||0)*1024))}); await modal(T("받기함"), h("div",null, h("div",{class:"sub",style:"max-width:460px;margin-bottom:10px"},T("로그인 없이 이 주소로 올릴 수 있습니다. 주소는 지금만 보이니 복사해 두세요.")), copyBox(location.origin + j.url)), [{t:T("닫기")}]); } catch (x) { toast(x.message); }
+};
+// ───── 앞의 버전 · 지운 파일 ─────
+async function oldBox(title, query, pathOf){
+  const host = h("div",{style:"width:min(560px,86vw);max-height:60vh;overflow:auto"});
+  async function load(){ host.innerHTML = ""; try { const j = await api("versions?" + query); host.append(h("div",{class:"sub",style:"margin-bottom:8px"}, j.items.length ? T("서버가 덮이거나 지워진 파일의 앞의 내용을 남겨 둡니다.") + " " + (query.includes("gone") ? "" : T("지금 파일도 앞의 버전으로 남습니다.")) : T("남은 것이 없습니다")));
+    j.items.forEach(v => { const p = pathOf(v); host.append(h("div",{class:"row",style:"justify-content:space-between;flex-wrap:nowrap;padding:6px 0;border-bottom:1px solid var(--line)"}, h("div",{style:"min-width:0"}, query.includes("gone") ? h("div",{style:"overflow:hidden;text-overflow:ellipsis;white-space:nowrap"}, v.n) : null, h("div",{class:"sub"}, when(v.m) + " · " + size(v.s) + (v.u ? " · " + v.u : ""))),
+      h("div",{class:"row",style:"flex-wrap:nowrap"}, h("a",{class:"btn",style:"height:28px;text-decoration:none;color:inherit",href:"/dl?p="+encodeURIComponent(p)+"&ver="+encodeURIComponent(v.id),download:""},T("받기")), h("button",{class:"btn",style:"height:28px",disabled:j.write?undefined:true,onclick:async()=>{ try { await api("restore",{p,id:v.id}); toast(T("되돌렸습니다")); load(); go(cwd); } catch (x) { toast(x.message); } }},T("되돌리기"))))); }); } catch (x) { toast(x.message); } }
+  load(); await modal(title, host, [{t:T("닫기")}]);
+}
+$("bOld").onclick = () => { const p = J(cwd,[...sel][0]); oldBox(T("앞의 버전") + " — " + [...sel][0], "p=" + encodeURIComponent(p), () => p); };
+$("bGone").onclick = () => { const d = cwd; oldBox(T("지운 파일"), "gone=1&p=" + encodeURIComponent(d), v => J(d, v.n)); };
 function preview(it){
   const p = J(cwd,it.n), k = kind(it.n), url = "/dl?inline=1&p=" + encodeURIComponent(p);
   let body;
@@ -527,6 +555,8 @@ function drawSettings(m){
   ctl.allowIps = h("input",{class:"in",value:c.allowIps||"",style:"width:min(420px,70vw)"}); ctl.denyIps = h("input",{class:"in",value:c.denyIps||"",style:"width:min(420px,70vw)"});
   sec.append(h("div",{class:"grid2"}, h("span",null,T("허용 주소")), ctl.allowIps, h("span",null,T("차단 주소")), ctl.denyIps),
     h("div",{class:"sub",style:"margin-top:6px;font-size:12px"},T("주소 또는 범위(CIDR)를 쉼표로 — 예: 192.168.0.20, 10.0.0.0/8. 허용을 적으면 그 주소에서만 (이 PC 자신은 늘 허용).")));
+  ctl.versions = sw(c.versions); sec.append(h("div",{class:"row",style:"margin-top:14px"}, ctl.versions, h("span",null,T("덮이거나 지워진 파일의 앞의 버전 남기기"))));
+  const nn = k => ctl[k] = h("input",{class:"in",type:"number",min:k==="keepFree"?0:1,value:c[k],style:"width:110px"}); sec.append(h("div",{class:"grid2"}, h("span",null,T("남기는 날 수")), nn("versionsDays"), h("span",null,T("파일마다 몇 개까지")), nn("versionsCount"), h("span",null,T("디스크에 남겨 둘 공간 (MB)")), nn("keepFree")));
   if (st.server.tls) sec.append(h("div",{class:"sub",style:"margin-top:10px;font-size:12px;word-break:break-all"},"TLS SHA256 " + st.server.tls));
   // 트래픽 · 리소스
   const lim = h("div",{class:"card"}, h("h3",null,T("트래픽 · 리소스")));
@@ -552,6 +582,7 @@ function drawSettings(m){
   (st.links||[]).forEach(l => lk.append(h("div",{class:"row",style:"justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"},
     h("div",{style:"min-width:0"}, h("div",{style:"overflow:hidden;text-overflow:ellipsis;white-space:nowrap"}, h("b",null,l.user), "  ", l.path), h("div",{class:"sub",style:"font-size:12px"}, linkState(l))),
     h("button",{class:"btn danger",style:"height:28px",onclick:async()=>{ if (!await confirmBox(T("링크를 끊을까요?"), true)) return; await api("a/unshare",{id:l.id}); refresh(); }},T("끊기")))));
+  if ((st.drops||[]).length) { lk.append(h("h3",{style:"margin-top:16px"},T("받기함 (웹)"))); st.drops.forEach(l => lk.append(dropRow({...l, path:l.user+"  "+l.path}, async id => { await api("a/undrop",{id}); refresh(); }))); }
   m.append(pp, sec, lim, h("div",{class:"row",style:"margin-bottom:14px"}, save), lk, pw, h("div",{class:"sub"},T("Windows 공유 · 자동 실행 · NowLink 는 이 PC 의 SyncPier 창에서 바꿉니다 (관리자 권한이 필요).")));
 }
 

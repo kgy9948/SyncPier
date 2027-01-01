@@ -271,7 +271,8 @@ namespace NowNet
         {
             var o = H(r.Ascii()); ulong off = r.U64(); uint len = r.U32();
             if (!(o is FH f)) { Status(id, FAILURE, "invalid handle"); return; }
-            int n = (int)Math.Min(len, (uint)MaxIo);
+            long left = off > long.MaxValue ? 0 : f.F.Length - (long)off; if (left <= 0) { Status(id, EOF); return; }   // 파일보다 큰 읽기를 미리 여럿 보내는 프로그램이 많음: 그때마다 255 KB 를 잡지 않게
+            int n = (int)Math.Min(Math.Min(len, (uint)MaxIo), left);
             var outp = new byte[4 + 1 + 4 + 4 + n];
             if ((long)off != f.F.Position) f.F.Position = (long)off;
             int got = 0;

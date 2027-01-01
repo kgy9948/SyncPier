@@ -670,7 +670,7 @@ namespace SNCNow
                 try { sshFp = SshServer.LoadKey().Fingerprint(); tlsFp = Cert.Fingerprint(); } catch (Exception ex) { sshFp = ex.Message; }
             })
                 .ContinueWith(_ => { if (!IsDisposed && IsHandleCreated) BeginInvoke(new Action(() => { if (!fpl.IsDisposed) fpl.Text = I18n.T("처음 접속할 때 클라이언트가 보여 주는 지문과 같은지 확인하세요.") + "\nSSH  " + sshFp + "\nTLS  SHA256 " + tlsFp; })); });
-            f.Controls.Add(sc);
+            f.Controls.Add(sc); BuildKeepSettings(f);
 
             var rc = new TCard("실행");
             var tr = new TCheck("서버가 켜져 있으면 창을 닫아도 알림 영역에서 계속 실행") { Checked = TrayOn };

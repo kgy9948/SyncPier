@@ -166,6 +166,7 @@ namespace NowNet
 
         public override void Write(byte[] array, int offset, int count)
         {
+            Room.Need(Name, count);
             int d = Throttle.Delay(_fs, count, false);
             if (d > 0) Thread.Sleep(d);
             base.Write(array, offset, count);
@@ -182,6 +183,7 @@ namespace NowNet
 
         public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct)
         {
+            Room.Need(Name, count);
             int d = Throttle.Delay(_fs, count, false);
             if (d > 0) await Task.Delay(d, ct).ConfigureAwait(false);
             await base.WriteAsync(buffer, offset, count, ct).ConfigureAwait(false);

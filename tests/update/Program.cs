@@ -2,7 +2,8 @@ using System; using System.IO; using System.Net; using System.Net.Http; using Sy
 class Fake : HttpMessageHandler
 {
     public static string Mode = "site"; public static byte[] Zip = Encoding.ASCII.GetBytes("PK-fake-portable-zip");
-    static string Assets(string v) => "[" + string.Join(",", Array.ConvertAll(new[] { "SyncPier-" + v + "-Setup.exe", "SyncPier-" + v + "-Portable.zip", "SyncPier-" + v + ".apk" }, n => "{\"name\":\"" + n + "\",\"size\":" + (n.EndsWith("zip") ? Zip.Length : 1000) + ",\"browser_download_url\":\"https://github.com/kgy9948/SyncPier/releases/download/v" + v + "/" + n + "\"}")) + "]";
+    static readonly string Sha = BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(Zip)).Replace("-", "").ToLowerInvariant();   // 확인 값이 없는 파일은 받지 않음
+    static string Assets(string v) => "[" + string.Join(",", Array.ConvertAll(new[] { "SyncPier-" + v + "-Setup.exe", "SyncPier-" + v + "-Portable.zip", "SyncPier-" + v + ".apk" }, n => "{\"name\":\"" + n + "\",\"size\":" + (n.EndsWith("zip") ? Zip.Length : 1000) + ",\"browser_download_url\":\"https://github.com/kgy9948/SyncPier/releases/download/v" + v + "/" + n + "\",\"digest\":\"sha256:" + Sha + "\"}")) + "]";
     static string Rel(string v) => "{\"tag_name\":\"v" + v + "\",\"prerelease\":false,\"body\":\"notes\",\"published_at\":\"2027-01-01T00:00:00Z\",\"html_url\":\"https://github.com/kgy9948/SyncPier/releases/tag/v" + v + "\",\"assets\":" + Assets(v) + "}";
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
     {

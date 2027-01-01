@@ -61,7 +61,7 @@ namespace SNCNow
             Servers.Apply();
             MainForm.StartInTray = tray; MainForm.StartUrl = url; MainForm.StartPage = page;
             Kit.RunGui(() => new MainForm());
-            Background.Unfollow(); Servers.StopAll();
+            Later.Stop(); Background.Unfollow(); Servers.StopAll();
             return Kit.ExitCode;
         }
 
@@ -78,8 +78,8 @@ namespace SNCNow
         }
 
         // ═══════════ CLI ═══════════
-        static readonly string[] ServerVerbs = { "serve", "status", "user", "users", "mount", "folder", "set", "smb", "autostart", "nowlink", "link", "fingerprint", "keys", "log", "links", "link-list", "upnp", "selftest", "firewall" };
-        static readonly string[] ClientVerbs = { "ls", "dir", "list", "get", "download", "put", "upload", "rm", "del", "delete", "mkdir", "mv", "rename", "sites", "site", "discover", "find", "trust" };
+        static readonly string[] ServerVerbs = { "serve", "status", "user", "users", "mount", "folder", "set", "smb", "autostart", "nowlink", "link", "fingerprint", "keys", "log", "links", "link-list", "visits", "bans", "drops", "versions", "upnp", "selftest", "firewall" };
+        static readonly string[] ClientVerbs = { "ls", "dir", "list", "get", "download", "put", "upload", "rm", "del", "delete", "mkdir", "mv", "rename", "sites", "site", "discover", "find", "trust", "sync", "later", "old", "restore" };
         static bool _admin;   // 창이 관리자 권한으로 부른 명령
 
         /// <summary>꺼 둔 기능의 명령: 쉬운 말로 알리고 켜는 방법까지</summary>
@@ -154,7 +154,7 @@ namespace SNCNow
                     case "mv": case "rename": return Mv(a);
                     case "sites": case "site": return SiteCmd(a);
                     case "discover": case "find": return DiscoverCmd();
-                    case "trust": return TrustCmd(a);
+                    case "trust": return TrustCmd(a); case "sync": return SyncCmd(a); case "later": return LaterCmd(a); case "old": return OldCmd(a, false); case "restore": return OldCmd(a, true);
                     case "lab": case "labs": return LabCmd(a);
                     case "import": return ImportCmd(a);
                     case "role": case "roles": return RoleCmd(a);
@@ -184,7 +184,7 @@ namespace SNCNow
                 case "nowlink": case "link": return LinkCmd(a);
                 case "fingerprint": case "keys": return Fingerprints();
                 case "log": return LogCmd(a);
-                case "links": case "link-list": return LinksCmd(a);
+                case "links": case "link-list": return LinksCmd(a); case "visits": return VisitsCmd(a); case "bans": return BansCmd(a); case "drops": return DropsCmd(a); case "versions": return VersionsCmd(a);
                 case "upnp": return UpnpCmd(a);
                 case "firewall": return FirewallCmd(a);
                 default: return SelfTest();
@@ -282,6 +282,10 @@ namespace SNCNow
             H("sites [list] | add <name> <url> [--save-password]", "저장한 사이트");
             H("sites del <name> | import <nowlink.json> | has-local", "지우기 · NowLink 가져오기 · 이 PC 서버가 있는지");
             H("discover", "같은 네트워크의 SyncPier · ServerNow 찾기");
+            H("sync [list] | add <name> <dir> <site> <remote-dir> | del <name>", "양쪽 맞추기: 맞출 폴더");
+            H("sync preview <name> | run <name> [--conflict both|mine|server|skip]", "무엇이 바뀌는지 먼저 보고 맞춤 (덮거나 지운 것은 남겨 둠)");
+            H("later [list] | add <site> <path>… [--to PATH] | run [--wait] | del <id>", "맡겨 두기: 상대가 켜지면 보냄");
+            H("old <target> <path> [--gone] | restore <target> <path> <id>", "서버가 남긴 앞의 버전 · 지운 파일 보기, 되돌리기");
             H("trust list | trust del <key>", "기억한 서버 키 · 인증서");
             Cli.Out("  target = sftp://user@host[:port][/path] | ftp:// | ftpes:// | ftps:// | dav:// | davs:// | now://host | \\\\host\\share | " + I18n.T("사이트 이름") + " | \"" + I18n.T("이 PC") + "\" (this-pc)");
             Cli.Out("  --password P (" + I18n.T("또는 환경 변수") + " SNCNOW_PASSWORD)  --key FILE (SFTP)  --parallel N  --overwrite | --resume | --skip | --newer");
@@ -305,6 +309,10 @@ namespace SNCNow
             H("server set discovery|lan-only|ftp-tls-required|dav-tls|web-tls on|off", "");
             H("server set admin-password <pw> | admin-off x", "웹 (탐색기 · 관리)");
             H("server set recycle on|off | allow-ips \"…\" | deny-ips \"…\"", "휴지통 · IP 허용 · 차단 (빈 값 \"\" = 없음)");
+            H("server visits [--days 30] | bans list | bans free <address|all>", "누가 들어왔나 · 막힌 주소 풀기");
+            H("server drops [list] | add <user> <path> [--title T] [--days 7] [--mb 2048] | del <id>", "받기함: 로그인 없이 올리기만 하는 주소");
+            H("server versions status | on [--days 30] [--count 10] | off | clear", "덮이거나 지워진 파일의 앞의 버전 남기기");
+            H("server set keep-free <MB> | links-out on|off", "디스크에 남길 공간 · 공유 폴더 밖을 가리키는 링크 열기");
             H("server links [list] | del <id> | clear", "웹 공유 링크");
             H("server upnp status | scan | on | off | ports sftp,now,web,dav", "UPnP 로 공유기 포트 열기 (인터넷에 노출, 기본 꺼짐)");
             H("server smb list | add <name> <path> [--user U] [--write] | del <name>", "Windows 파일 공유 (관리자)");

@@ -1,5 +1,35 @@
 # 변경 내역
 
+## 1.4.0 (2027-01-01) — 양쪽 맞추기, 맡겨 두기, 받기함, 앞의 버전 · Two-way sync, send later, drop boxes, earlier versions
+**서버를 켜 두고 쓴다면 꼭 업데이트해 주세요.** 로그인하지 않은 사람이 서버를 멈추게 할 수 있던 문제를 비롯해 보안 문제 여럿을 고쳤습니다.
+- **양쪽 맞추기 (PC · 리눅스)**: 내 폴더와 서버 폴더를 서로 같게 합니다. 무엇이 바뀌는지 먼저 보고 하나씩 바꿀 수 있습니다. 덮거나 지우는 파일은 그 폴더의 `.syncpier-kept` 에 남기고, 양쪽에서 모두 고친 파일은 둘 다 남깁니다
+- **맡겨 두기 (PC · 리눅스)**: 상대가 꺼져 있어도 보낼 파일을 맡겨 둡니다. SyncPier 가 켜져 있는 동안 상대가 보이면 저절로 보내고, 있던 파일은 덮지 않습니다
+- **받기함**: 계정이 없는 사람이 주소만으로 파일을 올립니다. 안은 보이지 않고, 기한과 크기를 정합니다 (웹 서버)
+- **앞의 버전** (기본 꺼짐): 접속한 기기가 덮거나 지운 파일을 남겨 두고 웹 화면 · SyncPier 에서 되돌립니다
+- **누가 왔나**: 접속 기록을 사용자와 주소로 묶어 보고, 주소를 막거나 풉니다. 막힌 주소는 다시 켜도 이어집니다
+- **디스크에 남겨 둘 공간** (기본 1 GB): 올리기가 디스크를 끝까지 채우지 않습니다
+- 고친 것 (보안): 로그인 전에 보낸 자료로 서버가 꺼지거나 메모리를 끝없이 쓰던 것, 쓰기 권한이 있는 사용자가 이름을 꾸며 공유 폴더를 통째로 지울 수 있던 것(PC), 한꺼번에 시도하거나 자기 계정으로 들어와 비밀번호 8번 제한을 피하던 것, 로그인하지 않은 연결이 끝없이 쌓이던 것, '한 번만 받기' 링크를 여러 번 받을 수 있던 것, 올려 둔 SVG · HTML 의 스크립트가 로그인한 사람의 이름으로 돌 수 있던 것, 활동 기록에 가짜 줄을 넣을 수 있던 것
+- 비밀번호를 바꾸면 웹과 NOW 의 전 로그인도 끝납니다
+- 공유 폴더 밖을 가리키는 링크(정션)는 새로 쓰는 PC 에서 열리지 않습니다. 쓰던 PC 는 그대로이고 설정에서 끌 수 있습니다
+- SFTP · FTP 에서 이름을 바꿀 때 같은 이름의 파일을 말없이 덮던 것, WebDAV 로 괄호가 든 이름을 옮기지 못하던 것, 설정 화면을 열어 둔 사이 명령줄에서 더한 사용자가 사라지던 것을 고쳤습니다
+- SFTP 로 작은 파일을 많이 받을 때 몇 배 빨라졌습니다
+- **Android 1.4.0**: 비밀번호 대입 제한과 올려 둔 문서의 스크립트 문제를 폰에서도 고쳤습니다. 새 기능은 PC · 리눅스에 있습니다
+
+---
+**Please update if you keep the server on.** Several security problems are fixed, including one that let people stop the server without signing in.
+- **Two-way sync (PC, Linux)**: makes a folder here and a folder on a server the same. You see every change first and can alter each one. Replaced and deleted files are kept in `.syncpier-kept` inside that folder, and a file edited on both sides is kept twice
+- **Send later (PC, Linux)**: leave files for a device that is off. While SyncPier is running, they are sent when it comes online, without replacing anything
+- **Drop boxes**: people without an account upload files using just an address. They cannot see what is inside, and you set how long and how much (web server)
+- **Earlier versions** (off by default): keeps files that connected devices overwrite or delete, and restores them on the web page or in SyncPier
+- **Visitors**: sign-ins grouped by user and address, with blocking and releasing. Blocked addresses stay blocked after a restart
+- **Space to keep free on disk** (1 GB by default): uploads no longer fill the disk completely
+- Fixed (security): data sent before signing in could stop the server or use up memory; a user with write access could delete a whole shared folder using crafted names (PC); the limit of 8 wrong passwords could be avoided by trying many at once or by signing in to one's own account in between; connections without a sign-in could pile up; a 'single download' link could be used several times; scripts in uploaded SVG or HTML files could run in the name of the person viewing them; false lines could be written into the activity log
+- Changing a password now also ends earlier sign-ins on the web page and over NOW
+- Links (junctions) that lead outside a shared folder no longer open on new installations. Existing ones stay as they were, and Settings can turn it off
+- Renaming over SFTP or FTP no longer silently replaces a file with that name, WebDAV can move names with brackets, and users added on the command line no longer vanish while the settings page is open
+- Downloading many small files over SFTP is several times faster
+- **Android 1.4.0**: the password limit and the scripts in uploaded files are fixed on the phone too. The new functions are on PC and Linux
+
 ## 1.3.2-2 (리눅스 파일만 다시 · Linux files only, 2026-12-27)
 - **켤 때 나오는 로고에 흰 줄이 뒤엉켜 보이던 것을 고쳤습니다**
 - **KDE Plasma 의 작업 표시줄과 앱 메뉴에 아이콘이 비어 보이던 것을 고쳤습니다.** 한 번 켜면 이미 있던 메뉴 항목도 고쳐집니다

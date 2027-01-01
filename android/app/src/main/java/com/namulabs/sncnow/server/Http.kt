@@ -46,7 +46,7 @@ abstract class SocketServer(val port: Int, private val name: String) {
         Thread({
             while (!stopped) {
                 val c = try { s.accept() } catch (e: IOException) { if (stopped) break else continue }
-                if (!Hub.allowIp(c.inetAddress, name) || active.get() >= 64) { runCatching { c.close() }; continue }
+                if (!Hub.allowIp(c.inetAddress, name) || active.get() >= 64 || conns.count { it.inetAddress == c.inetAddress } >= 40) { runCatching { c.close() }; continue }
                 active.incrementAndGet(); conns.add(c)
                 pool.execute {
                     try { c.tcpNoDelay = true; serve(c) } catch (_: Throwable) { } finally {
@@ -265,6 +265,8 @@ class HttpConn(private val sock: Socket) {
         val len = f.length()
         val tag = etag(f)
         val h = arrayListOf("Content-Type" to HttpBits.mime(f.name), "Accept-Ranges" to "bytes", "ETag" to tag, "Last-Modified" to HttpBits.httpDate(f.lastModified()))
+        h.add("X-Content-Type-Options" to "nosniff")
+        if (HttpBits.mime(f.name).let { it.startsWith("text/html") || "xml" in it }) h.add("Content-Security-Policy" to "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")   // 올려 둔 문서의 스크립트가 로그인한 사람의 이름으로 돌지 않게
         if (req.q("dl")) h.add("Content-Disposition" to disposition(f.name))
         if (req.h("if-none-match") == tag && req.h("range") == null) { head(304, h, 0); return }
         var range = HttpBits.parseRange(req.h("range"), len)

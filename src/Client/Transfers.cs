@@ -26,6 +26,7 @@ namespace SncClient
         public string Name => Up ? Path.GetFileName(Local.TrimEnd(Path.DirectorySeparatorChar)) : RPath.Name(Remote);
         internal CancellationTokenSource Cts = new CancellationTokenSource();
         internal int Tries;
+        internal bool Lost;      // 연결이 끊겨서 안 됨 (파일 탓이 아님)
         internal bool Decided;   // 겹침 처리를 이미 정함 (다시 시도할 때 또 묻지 않음)
         internal bool Over;      // 있던 파일을 덮어쓰는 중: 다 받은 뒤에 바꿔 넣고, 올리기는 끊기면 처음부터
         internal string Part;    // 덮어쓰기: 다 받을 때까지 쓰는 옆의 임시 파일
@@ -82,6 +83,8 @@ namespace SncClient
         int _ids, _running;
         volatile bool _stop;
         public Conflict Policy = Conflict.Ask;
+        /// <summary>올리는 동안 임시 이름을 쓰고 다 가면 제 이름으로 (맡겨 두기: 끊겨도 반쪽 파일이 그 이름으로 남지 않고, 다음에 이어 감)</summary>
+        public bool Careful;
         /// <summary>UI · CLI 가 정함: (작업, 원본 크기·시각, 대상 크기·시각) → 선택 + "모두 적용"</summary>
         public Func<TJob, RItem, Tuple<Conflict, bool>> AskConflict = (j, t) => Tuple.Create(Conflict.Overwrite, false);
         public event Action<TJob> Finished;
@@ -202,7 +205,7 @@ namespace SncClient
                         }
                         else
                         {
-                            j.State = TState.Failed; j.Error = ex is RemoteException ? ex.Message : Remotes.Friendly(ex);
+                            j.Lost = rem == null || !rem.Alive; j.State = TState.Failed; j.Error = ex is RemoteException ? ex.Message : Remotes.Friendly(ex);
 #if LINUX
                             if (j.Up && j.Name.IndexOfAny(new[] { '\\', ':', '*', '?', '"', '<', '>', '|' }) >= 0) j.Error += " " + I18n.T("이름에 Windows 가 쓸 수 없는 글자가 있습니다. 서버가 Windows 라면 이름을 바꿔 올리세요.");
 #endif
@@ -342,6 +345,12 @@ namespace SncClient
             }
             // 끊긴 뒤 다시: 보냈다고 센 만큼이 다 적혔다는 보장이 없음 → 서버에 있는 만큼만 믿고, 그보다 크면(자리를 미리 잡았거나 옛 파일) 처음부터
             else if (j.Done > 0 && st != null && !j.Over && st.Size <= j.Done) off = st.Size;
+            string to = j.Remote, tmp = null;
+            if (Careful)
+            {
+                using (var h = System.Security.Cryptography.SHA256.Create()) tmp = RPath.Join(RPath.Parent(to), ".syncpier-later-" + BitConverter.ToString(h.ComputeHash(System.Text.Encoding.UTF8.GetBytes(j.Local + "|" + j.Size + "|" + j.MTime.Ticks)), 0, 8).Replace("-", "") + ".part");
+                var part = rem.See(tmp); off = part != null && part.Size <= j.Size ? part.Size : 0; to = tmp;
+            }
             if (off > 0 && rem is DavRemote) off = 0;   // WebDAV 는 이어 올리기 불가 → 처음부터
             j.Decided = true; j.Done = off;
             var sw = Stopwatch.StartNew(); long last = off; var lastT = 0.0;
@@ -351,14 +360,15 @@ namespace SncClient
                 var t = sw.Elapsed.TotalSeconds; if (t - lastT >= 0.5) { j.Speed = (j.Done - last) / (t - lastT); last = j.Done; lastT = t; }
             };
             if (rem is NowRemote nr && off == 0 && j.Size >= NowRemote.SplitAbove && Parallel > 1)
-                try { NowRemote.ParallelUpload(nr, j.Local, j.Remote, j.Size, j.MTime, Math.Max(4, Parallel), prog, ct); }
+                try { NowRemote.ParallelUpload(nr, j.Local, to, j.Size, j.MTime, Math.Max(4, Parallel), prog, ct); }
                 catch { j.Done = 0; throw; }
             else
                 using (var f = new FileStream(j.Local, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan))
                 {
                     f.Position = off;
-                    rem.Upload(f, j.Remote, off, f.Length, j.MTime, prog, ct);
+                    rem.Upload(f, to, off, f.Length, j.MTime, prog, ct);
                 }
+            if (tmp != null) { var t = rem.See(tmp); if (t == null || t.Size != j.Size) { if (t != null) rem.Delete(tmp, false); throw new RemoteException(I18n.T("서버에 적힌 크기가 달라 바꾸지 않았습니다.")); } rem.Rename(tmp, j.Remote); }
             DirChanged?.Invoke(RPath.Parent(j.Remote));
         }
 

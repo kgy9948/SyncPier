@@ -301,12 +301,12 @@ namespace SncClient
             var h = OpenFile(path, 1);
             try
             {
-                const int Window = 48;
+                const int Most = 48; int window = 2;   // 작은 파일에 쓸데없는 요청을 48개씩 보내지 않게 둘부터 늘려 감
                 var pending = new Queue<(uint id, long off)>();
                 long next = offset; bool eof = false;
                 while (!eof || pending.Count > 0)
                 {
-                    while (!eof && pending.Count < Window)
+                    while (!eof && pending.Count < window)
                     {
                         long o = next;
                         pending.Enqueue((SendId(READ, w => w.Str(h).U64((ulong)o).U32((uint)_chunk)), o));
@@ -322,7 +322,7 @@ namespace SncClient
                         throw StatusError(new SshReader(r.Raw, save));
                     }
                     var (doff, dlen) = r.StrRef();
-                    dst.Write(r.Raw, doff, dlen);
+                    dst.Write(r.Raw, doff, dlen); window = Math.Min(Most, window * 2);
                     progress?.Invoke(dlen);
                     if (dlen < _chunk)
                     {
@@ -373,8 +373,9 @@ namespace SncClient
         public void Delete(string path, bool isDir) => Ok(SendId(isDir ? RMDIR : REMOVE, w => w.Str(path)));
         public void Rename(string from, string to)
         {
-            if (_ext.Contains("posix-rename@openssh.com")) Ok(SendId(EXTENDED, w => w.Str("posix-rename@openssh.com").Str(from).Str(to)));
-            else Ok(SendId(RENAME, w => w.Str(from).Str(to)));
+            // posix-rename 은 있던 파일을 말없이 덮음
+            if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase) && Stat(to) != null) throw new RemoteException(I18n.T("같은 이름이 이미 있습니다."));
+            Ok(SendId(RENAME, w => w.Str(from).Str(to)));
         }
 
         public void Dispose() { try { _c?.Close(); } catch { } _ssh?.Dispose(); }

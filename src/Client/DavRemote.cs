@@ -38,7 +38,7 @@ namespace SncClient
         string Url(string path)
         {
             var p = _base + RPath.Norm(path);
-            var enc = string.Join("/", p.Split('/').Select(Uri.EscapeDataString));
+            var enc = string.Join("/", p.Split('/').Select(Uri.EscapeDataString)).Replace("(", "%28").Replace(")", "%29").Replace("'", "%27").Replace("!", "%21").Replace("*", "%2A");   // 1.3.2 까지의 서버는 괄호가 든 이름을 옮기지 못함
             var hostPart = _host.Contains(":") && !_host.StartsWith("[") ? "[" + _host + "]" : _host;
             return (_tls ? "https://" : "http://") + hostPart + ":" + _port + enc;
         }
@@ -167,9 +167,10 @@ namespace SncClient
         public void Delete(string path, bool isDir) => Do(Req("DELETE", path), HttpStatusCode.NoContent, HttpStatusCode.OK, HttpStatusCode.Accepted).Dispose();
         public void Rename(string from, string to)
         {
-            var r = Req("MOVE", from);
-            r.Headers["Destination"] = Url(to); r.Headers["Overwrite"] = "F";
-            Do(r, HttpStatusCode.Created, HttpStatusCode.NoContent).Dispose();
+            HttpWebResponse Ask(string dest, params HttpStatusCode[] ok) { var r = Req("MOVE", from); r.Headers["Destination"] = dest; r.Headers["Overwrite"] = "F"; return Do(r, ok); }
+            string full = Url(to);
+            using (var x = Ask(full, HttpStatusCode.Created, HttpStatusCode.NoContent, HttpStatusCode.Forbidden)) if (x.StatusCode != HttpStatusCode.Forbidden) return;
+            Ask(full.Substring(full.IndexOf('/', full.IndexOf("://", StringComparison.Ordinal) + 3)), HttpStatusCode.Created, HttpStatusCode.NoContent).Dispose();   // 1.3.2 까지의 서버는 괄호 · 한글이 섞인 전체 주소를 거절함 → 경로만으로 한 번 더
         }
         public void Dispose() { }
     }

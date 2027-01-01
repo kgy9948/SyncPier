@@ -26,13 +26,13 @@ namespace NowNet
         }
 
         /// <summary>머리만 읽음 (본문은 호출자가 "len" 만큼 읽음). 연결이 끝났으면 null</summary>
-        public static Dictionary<string, object> Read(Stream s)
+        public static Dictionary<string, object> Read(Stream s, int max = 16 << 20)
         {
             var h = new byte[4];
             int got = 0;
             while (got < 4) { int r = s.Read(h, got, 4 - got); if (r <= 0) { if (got == 0) return null; throw new EndOfStreamException(); } got += r; }
             int n = h[0] << 24 | h[1] << 16 | h[2] << 8 | h[3];
-            if (n <= 0 || n > 16 << 20) throw new IOException("bad frame");
+            if (n <= 0 || n > max) throw new IOException("bad frame");
             var j = new byte[n]; ReadExactly(s, j, 0, n);
             return MiniJson.Obj(MiniJson.Parse(Encoding.UTF8.GetString(j))) ?? throw new IOException("bad frame");
         }

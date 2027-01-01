@@ -195,8 +195,9 @@ namespace NowNet
             SendItem(p, e);
         }
 
-        void SendItem(VPath p, VEntry e)
+        void SendItem(VPath p, VEntry e, int deep = 0)
         {
+            if (deep > 100) { Warn(p.Virtual + ": nested too deeply"); return; }
             if (_times)
             {
                 SendLine($"T{Unix(e.MTime)} 0 {Unix(e.ATime)} 0");
@@ -210,7 +211,7 @@ namespace NowNet
                 foreach (var c in _fs.List(p).ToList())
                 {
                     var cp = _fs.Resolve(Vfs.Join(p.Virtual, c.Name));
-                    SendItem(cp, c);
+                    SendItem(cp, c, deep + 1);
                 }
                 SendLine("E");
                 WaitAck();

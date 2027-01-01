@@ -17,7 +17,7 @@ namespace NowNet.Ssh
         readonly object _wl = new object(), _rl = new object();
         readonly Queue<(byte[] b, int off, int len)> _q = new Queue<(byte[], int, int)>();
         int _qoff;
-        long _consumed;
+        long _consumed, _mayGet = MyWindow;   // 상대가 더 보내도 되는 양
         bool _eof, _closedIn, _closeSent, _eofSent;
         public bool Closed => _closedIn;
         public event Action OnClosed;
@@ -34,13 +34,19 @@ namespace NowNet.Ssh
         // ───── 읽기 스레드가 부름 ─────
         public void OnData(byte[] p, int off, int len)
         {
+            bool over;
             lock (_rl)
             {
-                if (_eof || _closedIn) return;
+                over = (_mayGet -= len) < 0;
+                if (over || _eof || _closedIn) goto end;
                 if (len > 0) _q.Enqueue((p, off, len));
                 Monitor.PulseAll(_rl);
+                end:;
             }
+            if (over) T.Disconnect(2, "window exceeded");   // 창보다 많이 보내 메모리를 채우지 못하게
         }
+        /// <summary>쓰지 않고 버리는 자료 (stderr): 창은 돌려줌</summary>
+        public void OnDrop(int len) { bool over; lock (_rl) { over = (_mayGet -= len) < 0; _consumed += len; } if (over) T.Disconnect(2, "window exceeded"); else Refill(); }
         public void OnAdjust(uint n) { lock (_wl) { _rwin += n; Monitor.PulseAll(_wl); } }
         public void OnEof() { lock (_rl) { _eof = true; Monitor.PulseAll(_rl); } }
         public void OnClose()
@@ -69,13 +75,13 @@ namespace NowNet.Ssh
                 }
                 _consumed += got;
             }
-            if (got > 0 && _consumed >= MyWindow / 2 && !_closedIn)
-            {
-                uint add;
-                lock (_rl) { add = (uint)_consumed; _consumed = 0; }
-                try { T.Send(new SshWriter(Msg.ChannelWindowAdjust).U32(Remote).U32(add)); } catch { }
-            }
+            if (got > 0) Refill();
             return got;
+        }
+        void Refill()
+        {
+            uint add; lock (_rl) { if (_consumed < MyWindow / 2 || _closedIn) return; add = (uint)_consumed; _consumed = 0; _mayGet += add; }
+            try { T.Send(new SshWriter(Msg.ChannelWindowAdjust).U32(Remote).U32(add)); } catch { }
         }
 
         public void ReadExactly(byte[] b, int off, int n)
@@ -176,7 +182,7 @@ namespace NowNet.Ssh
             {
                 case Msg.ChannelWindowAdjust: c.OnAdjust(r.U32()); break;
                 case Msg.ChannelData: { var (o, l) = r.StrRef(); c.OnData(p, o, l); break; }
-                case Msg.ChannelExtendedData: r.U32(); break;   // stderr 은 버림
+                case Msg.ChannelExtendedData: { r.U32(); var (_, l) = r.StrRef(); c.OnDrop(l); break; }   // stderr 은 버림
                 case Msg.ChannelEof: c.OnEof(); break;
                 case Msg.ChannelClose: c.OnClose(); break;
                 case Msg.ChannelRequest:

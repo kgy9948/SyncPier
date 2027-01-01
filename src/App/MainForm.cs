@@ -39,12 +39,16 @@ namespace SNCNow
             AddPage("server", "서버", "\uE968", BuildServer);
             AddFillPage("users", "사용자", "\uE716", BuildUsers);
             AddFillPage("sessions", "접속", "\uE703", BuildSessions);
+            AddFillPage("visits", "누가 왔나", "\uE77B", BuildVisits);
             AddFillPage("activity", "활동", "\uE81C", BuildActivity);
+            AddFillPage("links", "링크 · 받기함", "\uE71B", BuildLinks);
             AddPage("smb", "Windows 공유", "\uE838", BuildSmb);
             }
             if (both) AddHead("파일 전송");
             if (Roles.Client) {
             AddFillPage("files", "파일", "\uE8AB", BuildFiles);
+            AddFillPage("sync", "양쪽 맞추기", "\uE895", BuildSync);
+            AddFillPage("later", "맡겨 두기", "\uE823", BuildLater);
             AddFillPage("sites", "사이트", "\uE734", BuildSites);
             AddPage("find", "네트워크에서 찾기", "\uE721", BuildFind);
             }
@@ -73,7 +77,7 @@ namespace SNCNow
             Action rc = () => { if (!IsDisposed && IsHandleCreated) BeginInvoke(new Action(RolesChanged)); };
             Roles.Changed += rc;
             FormClosed += (s, e) => { Roles.Changed -= rc; Servers.Changed -= ch; Hub.Logged -= lg; _tick.Dispose(); };
-            SetupTray();
+            SetupTray(); if (Roles.Client) HookLater();
             if (!_demo && _watch == null) _watch = Program.Watch();
             Instance.Listen(r => { if (r != "tray") _asked = true; if (!_ready) { if (r != "tray") _early = r; return; } Ui(() => Cur?.OpenRequest(r)); });
             Shown += (s, e) =>
@@ -227,7 +231,7 @@ namespace SNCNow
         static bool TrayOn => Kit.GetBool("tray", true);
         /// <summary>서버가 꺼져 있어도 닫으면 알림 영역으로 (사용자가 고른 경우만)</summary>
         static bool TrayAlways => Kit.GetBool("tray.always", false);
-        static bool Stay => TrayAlways || TrayOn && ServerOn;
+        static bool Stay => TrayAlways || TrayOn && (ServerOn || !_demo && Roles.Client && Later.AnyWaiting);   // 맡겨 둔 것이 있어도
         /// <summary>닫아도 계속 도는 상태면 아이콘은 늘 보임 (창을 열고 닫을 때마다 사라졌다 생기지 않게)</summary>
         internal static void SyncTray(bool windowOpen = true) { if (_tray != null && !DevShot.On) _tray.Visible = Stay && !_demo || !windowOpen; }
         void SetupTray()
@@ -619,8 +623,11 @@ namespace SNCNow
         {
             if (page == "settings") yield return new KeyValuePair<string, Action>("autostart", () => AutoStart.Edit(this, AutoStart.Demo ?? new AutoState()));
             if (page == "users") yield return new KeyValuePair<string, Action>("edit", () => EditUser(Hub.Config.Users[1]));
+            if (page == "sync") yield return new KeyValuePair<string, Action>("edit", () => EditPair(_demoPairs[0]));
+            if (page == "later") yield return new KeyValuePair<string, Action>("add", () => AddLater(new List<string> { @"D:\Work\2027\poster-final.psd", @"D:\Work\2027\storyboard.pdf" }));
+            if (page == "links") yield return new KeyValuePair<string, Action>("new", () => NewDrop());
             if (page == "sites") yield return new KeyValuePair<string, Action>("edit", () => EditSite(Sites.All[2].Clone(), false));
         }
-        public static void Demo() { _demo = true; AutoStart.Demo = new AutoState { Mode = "boot", Visible = true, Copy = true }; DemoServer(); DemoFiles(); }
+        public static void Demo() { _demo = true; AutoStart.Demo = new AutoState { Mode = "boot", Visible = true, Copy = true }; DemoServer(); DemoFiles(); DemoNews(); DemoSync(); }
     }
 }

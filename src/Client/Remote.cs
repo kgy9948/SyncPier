@@ -40,6 +40,23 @@ namespace SncClient
         bool Alive { get; }
     }
 
+    public static class RemoteX
+    {
+        /// <summary>Stat 과 같지만 '없음' 과 '모름' 을 가림: null 은 서버가 없다고 답했을 때만. 지우기 · 맞추기처럼 틀리면 안 되는 곳에서 씀</summary>
+        public static RItem See(this IRemote r, string path)
+        {
+            switch (r)
+            {
+                case NowRemote n: return n.StatOrFail(path);
+                case FtpRemote f: return f.StatOrFail(path);
+#if !LINUX
+                case SmbRemote s: return s.StatOrFail(path);
+#endif
+                default: return r.Stat(path);
+            }
+        }
+    }
+
     public static class RPath
     {
         public static string Join(string dir, string name) => dir.EndsWith("/") ? dir + name : dir + "/" + name;
@@ -321,6 +338,9 @@ namespace SncClient
 #if LINUX
             // 말없이 사라진 서버(잠든 노트북 · 바뀐 망)를 80초쯤 뒤에 알아챔
             s.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Socket, System.Net.Sockets.SocketOptionName.KeepAlive, true); s.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Tcp, System.Net.Sockets.SocketOptionName.TcpKeepAliveTime, 30); s.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Tcp, System.Net.Sockets.SocketOptionName.TcpKeepAliveInterval, 10); s.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Tcp, System.Net.Sockets.SocketOptionName.TcpKeepAliveRetryCount, 5);
+#else
+            // 말없이 사라진 서버(잠든 PC · 바뀐 망)를 1분쯤 뒤에 알아챔: 60초 조용하면 5초마다 물어봄
+            try { var ka = new byte[12]; BitConverter.GetBytes(1u).CopyTo(ka, 0); BitConverter.GetBytes(60000u).CopyTo(ka, 4); BitConverter.GetBytes(5000u).CopyTo(ka, 8); s.IOControl(System.Net.Sockets.IOControlCode.KeepAliveValues, ka, null); } catch (System.Net.Sockets.SocketException) { }
 #endif
             return s;
         }

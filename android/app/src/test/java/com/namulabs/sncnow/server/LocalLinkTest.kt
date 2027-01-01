@@ -34,14 +34,14 @@ class LocalLinkTest {
         assertNull(login("127.0.0.1", pw = "wrong"))
         assertNull(login("127.0.0.1", pw = ""))
         assertNull(login("127.0.0.1", user = "me"))
-        for (ip in listOf("127.0.0.1", "192.168.0.9", "10.0.2.2")) Hub.guard.ok(ip)
+        for (ip in listOf("127.0.0.1", "192.168.0.9", "10.0.2.2")) Hub.guard.unblock(ip)
     }
 
     @Test fun secretIsStrongAndNeverLogged() {
         assertTrue(LocalLink.secret.length >= 43)
         login("127.0.0.1"); login("192.168.0.9")
         assertTrue(Hub.logs().none { it.text.contains(LocalLink.secret) })
-        Hub.guard.ok("192.168.0.9")
+        Hub.guard.unblock("192.168.0.9")
         // 이름에 공백이 있어 계정 이름으로 정할 수 없음
         assertTrue(LocalLink.USER.any { it.isWhitespace() })
     }

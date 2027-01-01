@@ -53,33 +53,34 @@ namespace NowNet
                 Socket s;
                 try { s = _l.AcceptSocket(); } catch { break; }
                 var ip = (s.RemoteEndPoint as IPEndPoint)?.Address;
-                if (!Hub.Accept(ip, out var why)) { Hub.Event(Name, "", ip, "접속 거부: " + why); try { s.Close(); } catch { } continue; }
+                if (!Hub.Accept(ip, out var why)) { Hub.Refused(Name, ip, why); try { s.Close(); } catch { } continue; }
+                var door = Door.Enter(s, ip, Name); if (door == null) continue;
                 Labs.Tune(s);
-                new Thread(() => Serve(s)) { IsBackground = true, Name = "sftp-conn" }.Start();
+                new Thread(() => Serve(s, door)) { IsBackground = true, Name = "sftp-conn" }.Start();
             }
         }
 
-        void Serve(Socket s)
+        void Serve(Socket s, Door door)
         {
             Transport t = null;
             try
             {
                 t = new Transport(s, true) { Key = _key, MyVersion = "SSH-2.0-SNCNow_" + Kit.Version };
                 lock (_conns) _conns.Add(t);
-                var c = new SshConn(t, s.RemoteEndPoint as IPEndPoint);
+                var c = new SshConn(t, s.RemoteEndPoint as IPEndPoint) { Gate = door };
                 s.ReceiveTimeout = 30000;       // 버전 교환 시간 제한
                 t.Start();
-                s.ReceiveTimeout = 0;
+                s.ReceiveTimeout = 0; s.SendTimeout = 300000;
                 c.Begin();
             }
             catch (Exception ex)
             {
-                Transport.Log("ssh 시작 실패: " + ex.Message);
+                Transport.Log("ssh 시작 실패: " + ex.Message); door.Dispose();
                 try { t?.Dispose(); s.Close(); } catch { }
                 if (t != null) lock (_conns) _conns.Remove(t);
                 return;
             }
-            t.Closed += () => { lock (_conns) _conns.Remove(t); };
+            t.Closed += () => { door.Dispose(); lock (_conns) _conns.Remove(t); }; if (t.IsClosed) { door.Dispose(); lock (_conns) _conns.Remove(t); }
         }
     }
 
@@ -90,7 +91,7 @@ namespace NowNet
         readonly ChannelTable Ch;
         User _user; Vfs _fs;
         Hub.Session _sess;
-        int _fails;
+        int _fails; public Door Gate;
         Timer _authTimer;
 
         public SshConn(Transport t, IPEndPoint ep)
@@ -107,7 +108,7 @@ namespace NowNet
 
         public void Begin()
         {
-            // 2분 안에 로그인 못 하면 끊음
+            Gate.Wait(125000);   // 2분 안에 로그인 못 하면 끊음
             _authTimer = new Timer(_ => { if (_user == null) T.Disconnect(2, "login timeout"); }, null, 120000, Timeout.Infinite);
         }
 
@@ -173,7 +174,7 @@ namespace NowNet
             if (deny != null) { Hub.Event("SFTP", u.Name, Ep, "접속 거부: " + deny); T.Disconnect(12, "too many connections"); return; }
             if (u != null)
             {
-                _user = u; _fs = u.Fs();
+                _user = u; _fs = u.Fs(); Gate.In();
                 _authTimer?.Dispose();
                 _sess = Hub.Open("SFTP", Ep, () => T.Disconnect(11, "disconnected by administrator"));
                 _sess.User = u.Name;

@@ -923,3 +923,245 @@ ServerNow 때의 사용자 가져오기…	Import the users from ServerNow…
 서버 설정을 예비로 되살렸습니다. 사용자를 확인해 주세요.	The server settings were restored from the spare copy. Please check your users.
 사용자 목록이 비어 있습니다. 전에 로그인하던 이름: {0}	The user list is empty. Names that signed in before: {0}
 자세히…	Details…
+누가 왔나	Visitors
+링크 · 받기함	Links and drop boxes
+양쪽 맞추기	Two-way sync
+맡겨 두기	Send later
+양쪽 맞추기: 맞출 폴더	Two-way sync: folders to keep the same
+무엇이 바뀌는지 먼저 보고 맞춤 (덮거나 지운 것은 남겨 둠)	See what would change, then sync (replaced and deleted files are kept)
+맡겨 두기: 상대가 켜지면 보냄	Send later: goes out when the other side comes online
+서버가 남긴 앞의 버전 · 지운 파일 보기, 되돌리기	List and restore earlier versions and deleted files kept by the server
+누가 들어왔나 · 막힌 주소 풀기	Who signed in, release blocked addresses
+받기함: 로그인 없이 올리기만 하는 주소	Drop box: an address for uploading only, without signing in
+덮이거나 지워진 파일의 앞의 버전 남기기	Keep earlier versions of overwritten and deleted files
+디스크에 남길 공간 · 공유 폴더 밖을 가리키는 링크 열기	Space to keep free on disk, follow links that lead outside a share
+'{0}' 사이트가 없습니다. 다시 저장한 뒤 다시 시도를 눌러 주세요.	There is no site '{0}'. Save it again, then press Retry.
+보낼 파일이 없습니다: {0}	The file to send is missing: {0}
+{0}개를 보내지 못했습니다: {1}	{0} could not be sent: {1}
+멈춤	Stopped
+보내는 중	Sending
+보냄	Sent
+안 됨	Failed
+맡겨 둔 것이 없습니다.	Nothing is waiting to be sent.
+보낼 곳	Destination
+맡긴 때	Added
+저장한 사이트가 아닙니다: {0}. 먼저 'syncpier sites add' 로 저장하세요.	Not a saved site: {0}. Save it first with 'syncpier sites add'.
+맡겼습니다 ({0}). SyncPier 가 켜져 있는 동안 '{1}' 이(가) 보이면 보냅니다.	Added ({0}). It is sent when '{1}' comes online while SyncPier is running.
+다시 기다립니다.	Waiting again.
+보냄 {0} · 기다림 {1} · 안 됨 {2}	Sent {0} · waiting {1} · failed {2}
+맡겨 두기…	Send later…
+맡겼습니다. 상대가 보이면 저절로 보냅니다.	Added. It is sent by itself when the other side comes online.
+보기	View
+앞의 버전…	Earlier versions…
+이 폴더에서 지운 파일…	Files deleted from this folder…
+내 폴더와 서버 폴더를 서로 같게 합니다(동기화). 무엇이 바뀌는지 먼저 보여 드리고, 덮거나 지우는 파일은 그 폴더의 .syncpier-kept 에 남겨 둡니다.	Makes a folder here and a folder on a server the same. You see what would change first, and replaced or deleted files are kept in .syncpier-kept inside that folder.
+비교하기	Compare
+새로…	New…
+남겨 둔 파일	Kept files
+마지막으로 맞춘 때 {0}	Last synced {0}
+할 일	Action
+이유	Reason
+이대로 맞추기	Sync now
+고른 것 바꾸기…	Change selected…
+맞춤	Done
+맞출 폴더를 만들어 주세요. 두 폴더가 처음에 달라도 괜찮습니다.	Set up a pair of folders. They may differ at first.
+'비교하기' 를 누르면 무엇이 다른지 봅니다. 아직 아무것도 바뀌지 않습니다.	Press Compare to see what differs. Nothing is changed yet.
+양쪽이 같습니다 (파일 {0}개).	Both sides are the same ({0} files).
+양쪽이 같습니다	Both sides are the same
+맞춤 {0}개 · 안 된 것 {1}개	{0} done · {1} failed
+목록에서 바꿀 것을 고르세요. Ctrl · Shift 로 여럿을 고를 수 있습니다.	Select the rows to change. Use Ctrl or Shift to select several.
+그래도 맞추기	Sync anyway
+많이 지우게 됩니다	Many files would be deleted
+'{0}' 맞추기를 지울까요? 폴더와 파일은 그대로 둡니다.	Remove the sync '{0}'? The folders and files stay as they are.
+내 PC 것을 서버로	Send mine to the server
+서버 것을 내 PC 로	Get the server's copy
+내 PC 에서 지움 (남겨 둠)	Delete here (a copy is kept)
+서버에서 지움 (남겨 둠)	Delete on the server (a copy is kept)
+둘 다 남김 (내 것은 새 이름으로)	Keep both (mine gets a new name)
+그대로 둠	Leave as is
+'{0}' 사이트가 없습니다. 사이트에서 다시 저장해 주세요.	There is no site '{0}'. Please save it again under Sites.
+비교하는 중	Comparing
+맞추는 중	Syncing
+먼저 사이트를 하나 저장해 주세요 (사이트 › 추가).	Please save a site first (Sites › Add).
+맞출 폴더	Folders to sync
+내 폴더	Folder here
+서버의 폴더 (있어야 합니다)	Folder on the server (must exist)
+빼고 맞출 이름 (세미콜론으로 나눔, 없어도 됨)	Names to leave out (separated by semicolons, optional)
+내 폴더를 골라 주세요.	Please choose a folder here.
+상대 PC 나 NAS 가 꺼져 있어도 보낼 것을 맡겨 둡니다. SyncPier 가 켜져 있는 동안 상대가 보이면 저절로 보내고, 같은 이름이 있으면 덮지 않고 '(2)' 를 붙입니다.	Leave files for a PC or NAS that is off. While SyncPier is running, they are sent as soon as it comes online. An existing file is never replaced; the new one gets '(2)'.
+상대 컴퓨터나 NAS 가 꺼져 있어도 보낼 것을 맡겨 둡니다. SyncPier 가 켜져 있는 동안 상대가 보이면 저절로 보내고, 같은 이름이 있으면 덮지 않고 '(2)' 를 붙입니다. 파일은 그 자리에 두세요 — 보낼 때의 내용이 갑니다.	Leave files for a computer or NAS that is off. While SyncPier is running, they are sent as soon as it comes online. An existing file is never replaced; the new one gets '(2)'. Leave the files where they are: what they contain at that time is sent.
+맡기기…	Add…
+지금 보내 보기	Try now
+보낸 것 치우기	Clear sent
+{0} · 파일 {1}개 · {2}	{0} · {1} file(s) · {2}
+1분마다 상대가 켜졌는지 봅니다. 파일은 그 자리에 두세요 — 보낼 때의 내용이 갑니다.	Checks every minute whether the other side is online. Leave the files where they are: what they contain at that time is sent.
+아직 상대가 보이지 않습니다. 켜지면 저절로 보냅니다.	The other side is not online yet. It will be sent when it is.
+지울 것을 고르세요.	Select what to remove.
+먼저 보낼 곳을 사이트로 저장해 주세요 (사이트 › 추가). 비밀번호도 저장해 두어야 저절로 보낼 수 있습니다.	Please save the destination as a site first (Sites › Add). The password must be saved too, so that it can be sent by itself.
+맡기기	Add
+아직 고르지 않았습니다.	Nothing chosen yet.
+파일 더하기…	Add files…
+폴더 더하기…	Add folder…
+보낼 것	What to send
+서버의 폴더	Folder on the server
+보낼 파일이나 폴더를 고르세요.	Choose files or folders to send.
+이 사이트에는 비밀번호가 저장되어 있지 않아 저절로 보낼 수 없습니다. 사이트 편집에서 저장해 주세요.	This site has no saved password, so nothing can be sent by itself. Save it by editing the site.
+맡겨 둔 '{0}' 을(를) {1} 에 보냈습니다.	'{0}' was sent to {1}.
+맡겨 둔 '{0}' 을(를) 보내지 못했습니다: {1}	'{0}' could not be sent: {1}
+앞의 버전은 NOW 로 접속한 SyncPier 1.4.0 부터 볼 수 있습니다.	Earlier versions need a NOW connection to SyncPier 1.4.0 or later.
+남은 것이 없습니다.	Nothing was kept.
+이 서버는 앞의 버전을 남기지 않습니다. 서버 PC 의 SyncPier 설정 › 보안에서 켤 수 있습니다.	This server does not keep earlier versions. It can be turned on in SyncPier's settings on the server PC.
+이 서버는 앞의 버전을 남기지 않습니다. 서버 쪽 SyncPier 에서 켤 수 있습니다.	This server does not keep earlier versions. It can be turned on in SyncPier on the server.
+이 서버는 앞의 버전을 남기지 않습니다 (서버 쪽에서 켤 수 있음).	This server does not keep earlier versions (it can be turned on there).
+지운 파일	Deleted files
+앞의 버전 — {0}	Earlier versions — {0}
+되돌리면 이 폴더에 다시 나타납니다.	A restored file appears in this folder again.
+되돌리면 지금 파일도 앞의 버전으로 남습니다.	When you restore one, the current file is kept as an earlier version too.
+목록에서 하나를 고르세요.	Select one from the list.
+이 폴더는 읽기 전용이라 되돌릴 수 없습니다. '받기' 로 받을 수 있습니다.	This folder is read-only, so nothing can be restored. You can still download it.
+양쪽에서 모두 바뀌었습니다	Changed on both sides
+서버에서 지웠습니다	Deleted on the server
+여기서 지웠습니다	Deleted here
+이름을 넣어 주세요.	Please enter a name.
+디스크 전체는 맞출 수 없습니다. 폴더를 골라 주세요.	A whole disk cannot be synced. Please choose a folder.
+'{0}' 와 겹치는 폴더입니다.	This folder overlaps with '{0}'.
+이 폴더는 다른 창에서 맞추는 중입니다.	This folder is being synced in another window.
+읽을 수 없어 건너뜀 (내 PC): {0}	Cannot be read, skipped (here): {0}
+링크는 따라가지 않음: {0}	Links are not followed: {0}
+읽을 수 없어 건너뜀 (서버): {0}	Cannot be read, skipped (server): {0}
+대소문자만 다른 이름이 있어 건너뜀: {0}	Skipped, names differ only in upper and lower case: {0}
+이 PC 에서 쓸 수 없는 이름이라 건너뜀: {0}	Skipped, this name cannot be used here: {0}
+내 폴더를 봅니다…	Reading the folder here…
+서버 폴더를 봅니다…	Reading the server folder…
+서버 폴더를 봅니다… {0}개	Reading the server folder… {0}
+내 폴더가 비어 있습니다. 디스크가 빠졌거나 폴더가 바뀐 것은 아닌지 확인해 주세요: {0}	The folder here is empty. Please check that the disk is connected and the folder is the right one: {0}
+서버 폴더가 비어 있습니다. 서버의 디스크가 빠졌거나 폴더가 바뀐 것은 아닌지 확인해 주세요: {0}	The server folder is empty. Please check that the server's disk is connected and the folder is the right one: {0}
+한쪽은 파일, 한쪽은 폴더라 건너뜀: {0}	Skipped, a file on one side and a folder on the other: {0}
+내용을 비교합니다… {0}	Comparing contents… {0}
+양쪽에 다른 내용이 있습니다	The contents differ
+서버에서 지웠지만 여기서 고쳤습니다	Deleted on the server but edited here
+여기서 지웠지만 서버에서 고쳤습니다	Deleted here but edited on the server
+맞추면 파일 {0}개가 지워집니다. 지난번 파일의 절반이 넘습니다.	Syncing would delete {0} files, more than half of last time's.
+계획을 본 뒤에 바뀌어서 건드리지 않았습니다. 다시 비교하면 나옵니다.	Changed after the comparison, so it was left alone. Compare again to see it.
+연결이 자꾸 끊겨 멈췄습니다. 다시 맞추면 남은 것부터 합니다.	Stopped because the connection keeps dropping. Sync again to continue with the rest.
+빈 폴더가 아니라 남겨 둠	Not empty, so it was kept
+내 PC 것	mine
+내 것은 '{0}' 으로	mine is now '{0}'
+서버에 적힌 크기가 달라 바꾸지 않았습니다.	The size on the server does not match, so nothing was replaced.
+올린 파일이 서버에 없습니다.	The uploaded file is not on the server.
+서버로	To server
+내 PC 로	To this PC
+내 PC 에서 지움	Delete here
+서버에서 지움	Delete on server
+둘 다 남김	Keep both
+서버로 {0} · 내 PC 로 {1} · 지움 {2} · 둘 다 바뀜 {3} · 같음 {4}	To server {0} · to this PC {1} · delete {2} · changed on both sides {3} · same {4}
+맞추는 폴더가 없습니다.	No folders to sync.
+마지막	Last
+주소에 비밀번호를 넣지 마세요. 사이트로 저장하거나 --password 를 쓰세요.	Do not put a password in the address. Save it as a site or use --password.
+많이 지우게 되어 멈췄습니다. 맞다면 --allow-delete 를 붙여 다시 하세요.	Stopped because many files would be deleted. If that is right, run it again with --allow-delete.
+이대로 맞출까요? 덮거나 지우는 파일은 .syncpier-kept 폴더에 남겨 둡니다.	Sync like this? Replaced and deleted files are kept in the .syncpier-kept folder.
+맞춤 {0}개 · 안 된 것 {1}개 · {2}	{0} done · {1} failed · {2}
+로그인하지 않은 연결이 너무 많음	Too many connections without signing in
+활동 기록을 사용자와 주소로 묶어 보여 줍니다. 처음 보는 주소와 비밀번호를 틀린 주소를 살펴보세요.	The activity log grouped by user and address. Look out for new addresses and wrong passwords.
+최근 {0}일	Last {0} days
+이 주소 막기…	Block this address…
+막힌 주소 풀기…	Release blocked…
+한 일	What they did
+들어오지 못함	Not signed in
+새 주소	new address
+지금 막힌 주소	Blocked now
+비밀번호를 8번 틀린 주소는 15분 동안 저절로 막힙니다.	An address is blocked for 15 minutes after 8 wrong passwords.
+어느 주소를 풀까요?	Which address should be released?
+막힌 주소 풀기	Release blocked addresses
+목록에서 막을 주소를 고르세요.	Select the address to block.
+이 PC 자신의 주소는 막지 않습니다.	This PC's own address is never blocked.
+{0} 에서 오는 연결을 모두 막을까요? 지금 연결도 끊깁니다. 설정 › 보안 › 차단 주소에서 풀 수 있습니다.	Block every connection from {0}? Current ones are cut off too. You can undo this under Settings › Security › Blocked addresses.
+{0} 에서 오는 연결을 모두 막을까요? 지금 연결도 끊깁니다. 이 화면의 '막은 주소' 에서 풀 수 있습니다.	Block every connection from {0}? Current ones are cut off too. You can undo this with 'Blocked by me' on this page.
+막기	Block
+{0} 을(를) 막았습니다.	{0} is blocked.
+막은 주소…	Blocked by me…
+막은 주소	Blocked by me
+막을 주소를 쉼표로 나눠 적습니다. 비우면 모두 풉니다.	Addresses to block, separated by commas. Leave empty to release all.
+받기함은 계정이 없는 사람이 주소만으로 파일을 올리는 자리입니다. 안에 무엇이 있는지 보이지 않고, 있던 파일을 덮지 않습니다. 내려받는 공유 링크는 웹 화면에서 만듭니다.	With a drop box, people without an account can upload files using just an address. They cannot see what is inside and never replace existing files. Share links for downloading are made on the web page.
+받기함 만들기…	New drop box…
+웹 서버 켜기	Turn on the web server
+링크와 받기함은 웹 서버가 켜져 있어야 열립니다.	Links and drop boxes only open while the web server is on.
+폴더 · 파일	Folder or file
+받은 것	Received
+받기함	Drop box
+공유 링크	Share link
+목록에서 끊을 것을 고르세요.	Select what to end.
+이 주소를 끊을까요? 주소를 받은 사람은 더 이상 쓸 수 없습니다. 이미 받은 파일은 그대로 있습니다.	End this address? People who have it can no longer use it. Files already received stay.
+먼저 읽기 · 쓰기로 내준 폴더가 있는 사용자를 만드세요. 받은 파일은 그 폴더에 들어갑니다.	First create a user with a folder shared for reading and writing. Received files go into that folder.
+먼저 쓰기를 허용한 폴더가 있는 사용자를 만드세요. 받은 파일은 그 폴더에 들어갑니다.	First create a user with a folder that allows writing. Received files go into that folder.
+받기함 만들기	New drop box
+(폴더 그대로)	(the folder itself)
+예: 사진을 여기에 올려 주세요	e.g. Please add your photos here
+{0}일	{0} days
+그 안의 폴더 (없으면 만듦)	Folder inside it (created if missing)
+올리는 사람에게 보일 글	Text for the sender
+언제까지 · 모두 합쳐 얼마까지	How long and how much in total
+언제까지	How long
+모두 합쳐 (GB)	In total (GB)
+받기함을 만들었습니다	The drop box is ready
+이 주소를 보내 주세요. 주소는 지금만 보입니다.	Send this address. It is shown only now.
+지금은 같은 네트워크에서만 열립니다 (설정 › 보안).	At the moment it only opens on your own network (Settings › Security).
+지금은 같은 네트워크에서만 열립니다 (서버 › 보안).	At the moment it only opens on your own network (Server › Security).
+복사했습니다	Copied
+웹 서버가 꺼져 있어 아직 열리지 않습니다. 지금 켤까요?	The web server is off, so it does not open yet. Turn it on now?
+앞의 버전	Earlier versions
+앞의 버전 · 디스크	Earlier versions, disk
+접속한 기기가 덮거나 지운 파일의 앞의 내용을 공유 폴더 안 숨은 폴더에 남깁니다. 잘못 덮었거나 지웠을 때 웹 화면과 SyncPier 에서 되돌릴 수 있습니다.	Keeps the previous content of files that connected devices overwrite or delete, in a hidden folder inside the share. Mistakes can be undone on the web page and in SyncPier.
+남기는 날 수	Days to keep
+파일마다 몇 개까지	Versions per file
+디스크의 몇 % 까지	At most % of the disk
+모두 비우기…	Delete all…
+지금 {0}개, {1}	{0} kept, {1}
+남겨 둔 앞의 버전을 모두 지울까요? 되돌릴 수 없습니다.	Delete all earlier versions? This cannot be undone.
+모두 지우기	Delete all
+파일을 열어 일부만 고쳐 쓰는 프로그램, Windows 공유(SMB)로 바꾼 것, 이 PC 에서 직접 바꾼 것은 남지 않습니다.	Not covered: programs that change only part of an open file, changes through Windows sharing (SMB) and changes made directly on this PC.
+파일을 열어 일부만 고쳐 쓰는 프로그램과 이 컴퓨터에서 직접 바꾼 것은 남지 않습니다.	Not covered: programs that change only part of an open file and changes made directly on this computer.
+디스크 · 링크	Disk and links
+남겨 둘 공간 (MB)	Keep free (MB)
+디스크에 남겨 둘 공간 (MB)	Keep free on disk (MB)
+디스크에 이만큼 남으면 올리기를 멈춥니다. 작은 디스크는 전체의 5% 까지만 남깁니다. 0 = 끝까지 씀.	Uploads stop when only this much is left. On small disks at most 5% is kept free. 0 = use all of it.
+공유 폴더 밖을 가리키는 링크(정션)도 열기	Also open links (junctions) that lead outside the shared folder
+켜면 접속한 사람이 그 링크가 가리키는 폴더까지 볼 수 있습니다.	If on, people who connect can also see the folders those links point to.
+결혼식 사진을 올려 주세요	Please add your wedding photos
+이 사용자가 처음 쓴 주소	first time this user came from here
+로그인 {0}번	{0} sign-in(s)
+올림 {0}	up {0}
+받음 {0}	down {0}
+지움 {0}	deleted {0}
+틀림 {0}번	{0} failed
+막혀 있지 않은 주소: {0}	Not a blocked address: {0}
+{0}개를 풀었습니다.	Released {0}.
+막힌 주소가 없습니다.	No address is blocked.
+풀리는 때	Until
+받기함이 없습니다.	No drop boxes.
+이 사용자는 그 폴더에 쓸 수 없습니다.	This user cannot write to that folder.
+주소는 지금만 보입니다.	The address is shown only now.
+웹 서버가 꺼져 있어 아직 열리지 않습니다 — syncpier server set web on	The web server is off, so it does not open yet — syncpier server set web on
+닫았습니다. 받은 파일은 그대로 있습니다.	Closed. Files already received stay.
+{0}일 · 파일마다 {1}개 · 디스크의 {2}% 까지	{0} days · {1} per file · up to {2}% of the disk
+남긴 것은 그대로 있습니다. 비우려면 versions clear	what was kept stays; to delete it: versions clear
+되돌렸습니다: {0}	Restored: {0}
+되돌렸습니다	Restored
+앞의 버전으로 되돌림 	Restored an earlier version: 
+받기함 만듦 	Drop box created: 
+받기함 닫음	Drop box closed
+받기함으로 올림 	Received in drop box: 
+웹 관리: 받기함 닫음	Web admin: drop box closed
+남겨 둘 공간을 MB 로 주세요 (0 = 끝까지 씀).	Give the space to keep free in MB (0 = use all).
+파일을 고르세요.	Please select a file.
+{0} 에 연결하는 중	Connecting to {0}
+처음	First
+모두	All
+아직 없습니다	None yet
+종류	Type
+{0}번	{0} time(s)
+때	When
+받는 중	Downloading
+주소 끊기	End address
+{0}개	{0} items
+원격 폴더	remote folder

@@ -89,6 +89,13 @@ namespace SncClient
                 .Where(i => (i.Attributes & FileAttributes.System) == 0 || (i.Attributes & FileAttributes.Hidden) == 0).Select(From).ToList());
         }
 
+        public RItem StatOrFail(string path)
+        {
+            if (RPath.Norm(path).Count(c => c == '/') == 1) return Stat(path); var l = Local(path);
+            try { var a = File.GetAttributes(l); return (a & FileAttributes.Directory) != 0 ? From(new DirectoryInfo(l)) : From(new FileInfo(l)); }
+            catch (FileNotFoundException) { return null; } catch (DirectoryNotFoundException) { return null; }
+            catch (UnauthorizedAccessException) { throw new RemoteException(I18n.T("권한이 없습니다.")); } catch (IOException ex) { throw new RemoteException(ex.Message, ex); }
+        }
         public RItem Stat(string path)
         {
             if (IsRoot(path)) return new RItem { Name = "/", IsDir = true };

@@ -421,6 +421,7 @@ namespace SNCNow
                 if (_local.Length == 0) return null;
                 var m = new ContextMenuStrip();
                 m.Items.Add(I18n.T("올리기"), null, (o, a) => UploadPaths(LocalSel())).Enabled = _sess != null;
+                m.Items.Add(I18n.T("맡겨 두기…"), null, (o, a) => { if (AddLater(LocalSel())) Banner(I18n.T("맡겼습니다. 상대가 보이면 저절로 보냅니다."), ("보기", () => { Banner(null); ShowPage("later"); }, true), ("닫기", () => Banner(null), false)); });
                 m.Items.Add(I18n.T("열기"), null, (o, a) => { var p = (string)r.Tag; if (Directory.Exists(p)) OpenLocal(p); else try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(p) { UseShellExecute = true }); } catch { } });
                 m.Items.Add(I18n.T("탐색기에서 보기"), null, (o, a) => { try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + (string)r.Tag + "\""); } catch { } });
                 m.Items.Add(new ToolStripSeparator());
@@ -507,6 +508,7 @@ namespace SNCNow
                 m.Items.Add(I18n.T("이름 바꾸기"), null, (o, a) => RenameRemote());
                 m.Items.Add(I18n.T("지우기"), null, (o, a) => DeleteRemote());
                 m.Items.Add(new ToolStripSeparator());
+                if (_sess?.Main is NowRemote) { if (!i.IsDir) m.Items.Add(I18n.T("앞의 버전…"), null, (o, a) => OldVersions(RPath.Join(_remote, i.Name), false)); m.Items.Add(I18n.T("이 폴더에서 지운 파일…"), null, (o, a) => OldVersions(_remote, true)); m.Items.Add(new ToolStripSeparator()); }
                 m.Items.Add(I18n.T("경로 복사"), null, (o, a) => { try { Clipboard.SetText(RPath.Join(_remote, i.Name)); } catch { } });
                 return m;
             };

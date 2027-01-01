@@ -51,23 +51,25 @@ namespace NowNet
                 var ip = Net.Clean((s.RemoteEndPoint as IPEndPoint)?.Address);
                 if (!Hub.Accept(ip, out var why))
                 {
-                    Hub.Event(Name, "", ip, "접속 거부: " + why);
+                    Hub.Refused(Name, ip, why);
                     try { var b = Encoding.ASCII.GetBytes("421 Connection refused.\r\n"); s.Send(b); s.Close(); } catch { }
                     continue;
                 }
                 Labs.Tune(s);
-                var c = new FtpConn(s);
+                var door = Door.Enter(s, ip, Name); if (door == null) continue;
+                var c = new FtpConn(s) { Gate = door };
                 lock (_conns) _conns.Add(c);
-                new Thread(() => { try { c.Run(); } finally { lock (_conns) _conns.Remove(c); } }) { IsBackground = true, Name = "ftp-conn" }.Start();
+                new Thread(() => { try { c.Run(); } finally { door.Dispose(); lock (_conns) _conns.Remove(c); } }) { IsBackground = true, Name = "ftp-conn" }.Start();
             }
         }
     }
 
     sealed class FtpConn
     {
+        public Door Gate;
         readonly Socket _sock;
         readonly IPEndPoint _ep;
-        Stream _ctl; StreamReader _rd;
+        Stream _ctl, _rd;
         bool _tls, _protP;
         string _userName; User _user; Vfs _fs; Hub.Session _sess;
         string _cwd = "/";
@@ -99,11 +101,11 @@ namespace NowNet
         public void Run()
         {
             _ctl = new NetworkStream(_sock, true);
-            _sock.ReceiveTimeout = 600000; // 10분 동안 아무 명령 없으면 끊음
+            _sock.ReceiveTimeout = 60000; _sock.SendTimeout = 120000;   // 로그인하면 10분
             try
             {
                 Reply(220, "SyncPier " + Kit.Version + " FTP ready.");
-                _rd = new StreamReader(_ctl, new UTF8Encoding(false), false, 4096);
+                _rd = new BufferedStream(new ReadOnly(_ctl), 4096);
                 while (!_dead)
                 {
                     string line = ReadCmd();
@@ -129,9 +131,26 @@ namespace NowNet
 
         string ReadCmd()
         {
-            // 줄 단위 (TLS 전환 시에는 StreamReader 버퍼를 버리고 새로 만듦)
-            var l = _rd.ReadLine();
-            return l?.TrimEnd('\r');
+            // 줄 단위 (TLS 전환 시에는 읽기 버퍼를 버리고 새로 만듦: 암호화 전에 끼워 넣은 명령을 실행하지 않게)
+            _line.SetLength(0);
+            while (true)
+            {
+                int c = _rd.ReadByte();
+                if (c < 0) return null;
+                if (c == '\n') return new UTF8Encoding(false).GetString(_line.ToArray()).TrimEnd('\r');
+                if (_line.Length > 8192) throw new IOException("line too long");
+                _line.WriteByte((byte)c);
+            }
+        }
+        readonly MemoryStream _line = new MemoryStream();
+        /// <summary>BufferedStream 이 닫히거나 비워질 때 원래 연결을 건드리지 않게</summary>
+        sealed class ReadOnly : Stream
+        {
+            readonly Stream _b; public ReadOnly(Stream b) { _b = b; }
+            public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException(); public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override int Read(byte[] b, int o, int n) => _b.Read(b, o, n);
+            public override void Flush() { } public override long Seek(long o, SeekOrigin s) => throw new NotSupportedException(); public override void SetLength(long v) => throw new NotSupportedException(); public override void Write(byte[] b, int o, int n) => throw new NotSupportedException();
         }
 
         bool Authed => _user != null;
@@ -147,7 +166,7 @@ namespace NowNet
                     var ssl = new SslStream(_ctl, false);
                     ssl.AuthenticateAsServer(Cert.Get(), false, SslProtocols.None, false);
                     _ctl = ssl; _tls = true;
-                    _rd = new StreamReader(_ctl, new UTF8Encoding(false), false, 4096);
+                    _rd = new BufferedStream(new ReadOnly(_ctl), 4096);
                     return true;
                 case "PBSZ": Reply(200, "PBSZ=0"); return true;
                 case "PROT":
@@ -176,6 +195,7 @@ namespace NowNet
                         string deny = Throttle.Deny(u.Name);
                         if (deny != null) { Hub.Event("FTP", u.Name, PeerIp, "접속 거부: " + deny); Reply(421, "Too many connections."); return false; }
                         _user = u; _userName = u.Name; _fs = u.Fs();
+                        Gate.In(); _sock.ReceiveTimeout = 600000;
                         _sess = Hub.Open("FTP", _ep, Kill); _sess.User = u.Name;
                         Hub.Event("FTP", u.Name, PeerIp, "로그인" + (_tls ? " (TLS)" : ""));
                         Reply(230, "Login successful.");
@@ -281,14 +301,14 @@ namespace NowNet
             _pasv = null; _port = null;
             var local = Net.Clean((_sock.LocalEndPoint as IPEndPoint).Address);
             int min = Hub.Config.PasvMin, max = Math.Max(Hub.Config.PasvMin, Hub.Config.PasvMax);
-            var rnd = new Random();
+            var at = (_sock.LocalEndPoint as IPEndPoint).Address; var rnd = new byte[4];   // 명령 연결이 들어온 그 주소에서만, 짐작하기 어려운 번호로
             for (int i = 0; i < 50 && _pasv == null; i++)
             {
-                int port = rnd.Next(min, max + 1);
+                Ssh.Algo.Rand(rnd); int port = min + (int)(BitConverter.ToUInt32(rnd, 0) % (uint)(max - min + 1));
                 try
                 {
-                    var l = new TcpListener(IPAddress.IPv6Any, port); l.Server.DualMode = true;
-                    l.Start(1); _pasv = l;
+                    var l = new TcpListener(at, port); if (at.IsIPv4MappedToIPv6) l = new TcpListener(at.MapToIPv4(), port);
+                    l.Server.ExclusiveAddressUse = true; l.Start(4); _pasv = l;
                 }
                 catch { }
             }
@@ -336,12 +356,16 @@ namespace NowNet
                 var l = _pasv; _pasv = null;
                 try
                 {
-                    var t = l.AcceptSocketAsync();
-                    if (!t.Wait(20000)) throw new IOException("timeout");
-                    ds = t.Result;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    while (true)
+                    {
+                        var t = l.AcceptSocketAsync();
+                        if (!t.Wait((int)Math.Max(1, 20000 - sw.ElapsedMilliseconds))) throw new IOException("timeout");
+                        ds = t.Result; if (Net.Clean((ds.RemoteEndPoint as IPEndPoint).Address).Equals(PeerIp)) break;
+                        ds.Close();   // 다른 주소가 먼저 끼어들면 버리고 마저 기다림
+                    }
                 }
                 finally { try { l.Stop(); } catch { } }
-                if (!Net.Clean((ds.RemoteEndPoint as IPEndPoint).Address).Equals(PeerIp)) { ds.Close(); throw new IOException("data connection from a different address"); }
             }
             else if (_port != null)
             {
@@ -352,7 +376,7 @@ namespace NowNet
                 _port = null;
             }
             else throw new InvalidOperationException("no data connection");
-            ds.NoDelay = false;
+            ds.NoDelay = false; ds.ReceiveTimeout = ds.SendTimeout = 300000;
             ds.SendBufferSize = ds.ReceiveBufferSize = 1 << 20;
             Labs.Tune(ds);
             Stream s = new NetworkStream(ds, true);

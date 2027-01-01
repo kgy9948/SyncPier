@@ -236,6 +236,20 @@ namespace SncClient
             catch (RemoteException) { return null; }
         }
 
+        bool _mlst = true;
+        /// <summary>없을 때만 null, 권한 · 연결 문제는 오류로. 폴더를 통째로 읽지 않음</summary>
+        public RItem StatOrFail(string path)
+        {
+            if (path == "/" || path == "") return new RItem { Name = "/", IsDir = true };
+            if (_mlst && _mlsd)
+            {
+                var r = Cmd("MLST " + path); if (r.Item1 == 550) return null;
+                if (r.Item1 == 250) { var line = r.Item2.Split('\n').Select(x => x.Trim('\r', ' ')).FirstOrDefault(x => x.IndexOf("type=", StringComparison.OrdinalIgnoreCase) >= 0 && x.IndexOf("; ", StringComparison.Ordinal) > 0); if (line != null) { var it = ParseMlsd(line.Substring(line.IndexOf("type=", StringComparison.OrdinalIgnoreCase))); if (it != null) { it.Name = RPath.Name(path); return it; } } }
+                _mlst = false;
+            }
+            var name = RPath.Name(path); var p = RPath.Parent(path); if (p != "/" && StatOrFail(p) == null) return null; return List(p).FirstOrDefault(i => i.Name == name);
+        }
+
         public void Download(string path, Stream dst, long offset, Action<long> progress, CancellationToken ct)
         {
             if (offset > 0) Expect(Cmd("REST " + offset), 350);
@@ -260,7 +274,7 @@ namespace SncClient
 
         public void Mkdir(string path) => Expect(Cmd("MKD " + path), 257, 250);
         public void Delete(string path, bool isDir) => Expect(Cmd((isDir ? "RMD " : "DELE ") + path), 250, 200);
-        public void Rename(string from, string to) { Expect(Cmd("RNFR " + from), 350); Expect(Cmd("RNTO " + to), 250); }
+        public void Rename(string from, string to) { if (!string.Equals(from, to, StringComparison.OrdinalIgnoreCase) && StatOrFail(to) != null) throw new RemoteException(I18n.T("같은 이름이 이미 있습니다.")); Expect(Cmd("RNFR " + from), 350); Expect(Cmd("RNTO " + to), 250); }
 
         public void Dispose()
         {

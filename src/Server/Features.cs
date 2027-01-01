@@ -128,12 +128,7 @@ namespace NowNet
                 Expires = days > 0 ? DateTime.Now.AddDays(days).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) : "", Max = Math.Max(0, max)
             };
             link.Id = link.Hash.Substring(0, 10).Replace('+', 'x').Replace('/', 'y');
-            lock (Hub.Config.Links)
-            {
-                Hub.Config.Links.RemoveAll(x => x.Dead);
-                Hub.Config.Links.Add(link);
-            }
-            Hub.Config.Save();
+            var l = link; Hub.Update(c => { c.Links.RemoveAll(x => x.Dead); c.Links.Add(l); });
             return tok;
         }
         public static ShareLink Find(string tok)
@@ -144,10 +139,24 @@ namespace NowNet
         }
         public static bool Remove(string id, string user = null)
         {
+            bool Mine(ShareLink x) => x.Id == id && (user == null || string.Equals(x.User, user, StringComparison.OrdinalIgnoreCase));
+            if (!Hub.Config.Links.Any(Mine)) return false;
+            int n = 0; Hub.Update(c => n = c.Links.RemoveAll(Mine)); return n > 0;
+        }
+        static readonly Dictionary<string, DateTime> Took = new Dictionary<string, DateTime>(); static readonly Dictionary<string, int> Counts = new Dictionary<string, int>();
+        /// <summary>받아 가도 되나. 처음부터면 횟수를 하나 쓰고(동시에 와도 넘지 않음), 가운데부터면 처음을 받아 간 주소만 하루 동안</summary>
+        public bool Take(string who, bool middle)
+        {
             int n;
-            lock (Hub.Config.Links) n = Hub.Config.Links.RemoveAll(x => x.Id == id && (user == null || string.Equals(x.User, user, StringComparison.OrdinalIgnoreCase)));
-            if (n > 0) Hub.Config.Save();
-            return n > 0;
+            lock (Took)
+            {
+                string k = Hash + "|" + who; var now = DateTime.UtcNow;
+                if (middle) return Max == 0 || Took.TryGetValue(k, out var t) && now - t < TimeSpan.FromDays(1);
+                n = Math.Max(Count, Counts.TryGetValue(Hash, out var c) ? c : 0); if (Max > 0 && n >= Max) return false;
+                if (Took.Count > 5000) Took.Clear(); Took[k] = now; Counts[Hash] = Count = ++n;
+            }
+            string h = Hash; ThreadPool.QueueUserWorkItem(_ => { try { Hub.Update(c => { var x = c.Links.FirstOrDefault(y => y.Hash == h); if (x != null && x.Count < n) x.Count = n; }); } catch (Exception ex) { Kit.Log("공유 링크 횟수 저장 실패: " + ex.Message); } });
+            return true;
         }
     }
 

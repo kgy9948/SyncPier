@@ -91,6 +91,10 @@ class CoreTest {
         // 10분 밖의 실패는 안 셈
         repeat(7) { g.fail("5.6.7.8"); now += 2 * 60_000L }
         assertFalse(g.fail("5.6.7.8"))
+        // 손님으로 들어와도 주인 비밀번호를 틀린 횟수는 남음
+        repeat(7) { g.fail("9.9.9.9", "me"); g.ok("9.9.9.9", "guest") }
+        assertTrue(g.fail("9.9.9.9", "me"))
+        repeat(7) { g.fail("8.8.8.8", "me") }; g.ok("8.8.8.8", "ME"); assertFalse(g.fail("8.8.8.8", "me"))
     }
 
     @Test fun privateNets() {

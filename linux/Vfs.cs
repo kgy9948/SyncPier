@@ -28,7 +28,7 @@ namespace NowNet
         List<VEntry> Items(VPath p)
         {
             if (Nix.Stat(p.Local, true) is not { } d) throw new VfsException(VErr.NoSuchFile, "Not a directory"); if (!d.IsDir) throw new VfsException(VErr.NotDir, "Not a directory"); bool hide = Labs.On("hidehidden"); var r = new List<VEntry>(); string root = Nix.NoSlash(Path.GetFullPath(p.Mount.Path)), b = p.Local == "/" ? "/" : p.Local + "/";
-            try { foreach (var f in Directory.EnumerateFileSystemEntries(p.Local, "*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false })) { string n = Path.GetFileName(f); if (hide && n[0] == '.' || n.EndsWith(Keep.Ext) || n.Contains('\\')) continue; if (Nix.Stat(b + n) is { IsLink: true } && (!Inside(root, b + n) || Loop(p.Local, b + n))) continue; if (Entry(b + n, n, p) is { } e) r.Add(e); } }
+            try { foreach (var f in Directory.EnumerateFileSystemEntries(p.Local, "*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false })) { string n = Path.GetFileName(f); if (hide && n[0] == '.' || n.EndsWith(Keep.Ext) || n == Versions.Dir || n.Contains('\\')) continue; if (Nix.Stat(b + n) is { IsLink: true } && (!Inside(root, b + n) || Loop(p.Local, b + n))) continue; if (Entry(b + n, n, p) is { } e) r.Add(e); } }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw VfsException.From(ex); } return r;
         }
 
@@ -45,10 +45,10 @@ namespace NowNet
             try { if (old is not { Size: > 0 } || mode is FileMode.CreateNew) return Open(p.Local, mode); string real = Nix.RealPath(p.Local) ?? p.Local; return mode is FileMode.Create or FileMode.Truncate ? Keep.Over(real, UserName, Open) : Keep.Again(real, () => Open(real, mode)); }
             catch (VfsException) { throw; } catch (Exception ex) { throw VfsException.From(ex); }
         }
-        static void Remove(VPath p) { if (Hub.Config.Recycle && Recycle.Send(p.Local)) return; File.Delete(p.Local); }
+        void Remove(VPath p) { if (Versions.On && Nix.Stat(p.Local) is { IsLink: false, IsReg: true, Size: > 0 } && Versions.Put(p.Local, p.Local, UserName)) return; if (Hub.Config.Recycle && Recycle.Send(p.Local)) return; File.Delete(p.Local); }
 
         /// <summary>이름 바꾸기 · 옮기기. 덮어쓰기는 한순간에 바꿔 끼움 (편집기 · sshfs 가 저장하는 방식)</summary>
-        static void Move(VPath from, VPath to, bool overwrite)
+        void Move(VPath from, VPath to, bool overwrite)
         {
             if (Nix.Stat(from.Local) is not { } s) throw new VfsException(VErr.NoSuchFile, "No such file"); if (from.Local == to.Local) return; try
             {
@@ -56,6 +56,7 @@ namespace NowNet
                 {
                     if (t.Ino == s.Ino && t.Dev == s.Dev) { if (string.Equals(from.Local, to.Local, StringComparison.OrdinalIgnoreCase) && t.Links == 1 | s.IsDir) Nix.Rename(from.Local, to.Local); else if (overwrite) File.Delete(from.Local); else throw new VfsException(VErr.Exists, "Already exists"); return; }
                     if (!overwrite || s.IsDir || t.IsDir) throw new VfsException(VErr.Exists, "Already exists");
+                    if (Versions.On && t is { IsLink: false, IsReg: true, Size: > 0 }) { string was = to.Local + "." + Guid.NewGuid().ToString("N").Substring(0, 6) + Keep.Ext; File.Copy(to.Local, was); if (!Versions.Put(to.Local, was, UserName)) File.Delete(was); }   // 바꿔 끼우는 순간에도 그 이름이 비지 않게 복사해서 남김
                 }
                 try { if (overwrite && !s.IsDir) Nix.Rename(from.Local, to.Local); else if (!Nix.RenameNew(from.Local, to.Local)) throw new VfsException(VErr.Exists, "Already exists"); }
                 catch (IOException ex) when ((ex.HResult & 0xFFFF) == 18)

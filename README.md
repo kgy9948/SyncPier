@@ -27,11 +27,15 @@
 - 직접 구현한 SSH: 양자 내성 키 교환 mlkem768x25519-sha256, curve25519, strict-kex
 - 웹: 브라우저로 파일 보기 · 올리기 · 받기, 로그인 없이 받는 공유 링크, 관리자 화면
 - 보안: 기본은 같은 네트워크에서만, 10분에 8번 틀리면 15분 차단, IP 허용 · 차단 목록, 지운 파일은 휴지통으로
+- **받기함**: 계정이 없는 사람이 주소만으로 파일을 올리는 자리. 안은 보이지 않고 기한과 크기를 정합니다
+- **앞의 버전** (기본 꺼짐): 접속한 기기가 덮거나 지운 파일을 남겨 두고 되돌립니다 · **누가 왔나**: 접속을 사용자와 주소로 묶어 보고 막거나 풉니다
 - 접속 중인 기기 · 활동 기록 · 트래픽 제한 · UPnP(기본 꺼짐) · Windows 와 함께 켜기(로그인하면 조용히 / 관리자 확인 창 / 로그인하기 전에 서버만)
 
 ## 파일 전송
 - 두 창(내 PC | 서버) 또는 한 창(탐색기처럼), 여러 서버를 탭으로, 끌어다 놓기, 폴더 통째로
 - 대기열: 동시 전송 · 취소 · 다시 시도 · 이어받기, 같은 이름이면 묻기 · 덮어쓰기 · 이어서 · 건너뛰기 · 더 새 것만
+- **양쪽 맞추기**: 내 폴더와 서버 폴더를 서로 같게. 늘 바뀔 것을 먼저 보여 주고, 덮거나 지운 파일은 `.syncpier-kept` 에 남깁니다
+- **맡겨 두기**: 꺼져 있는 상대에게 보낼 것을 맡기면, SyncPier 가 켜져 있는 동안 상대가 보일 때 저절로 보냅니다 (덮어쓰지 않음)
 - 사이트 저장(비밀번호는 Windows 계정으로 암호화), 서버 지문 기억, 바뀌면 경고
 - NOW 고속 연결: 64 MB 가 넘는 파일을 연결 여러 개로 나눠 암호화 전송
 
@@ -58,12 +62,18 @@ SyncPier server set sftp-port 2222 · set dav on · set lan-only off · set recy
 SyncPier server smb add Photos D:\Photos --write    # Windows 공유 (관리자)
 SyncPier server autostart status | off | normal | admin-uac | boot [--delay 0-300] [--window] [--protected-copy]
 SyncPier server firewall status | on | off          # on · off 는 관리자
+SyncPier server visits · bans list · bans free <주소>
+SyncPier server drops add family /Photos --title "사진을 올려 주세요" --days 7 --mb 4096
+SyncPier server versions on --days 30 --count 10 · server set keep-free 2048
 SyncPier server links · upnp status · fingerprint · log -n 50 · selftest
 
 SyncPier ls sftp://me@nas.local/Photos
 SyncPier get now://192.168.0.10 /Work/render.mov --to D:\Down
 SyncPier put STUDIO-PC D:\Projects --to /Work --resume
 SyncPier ls this-pc                                 # 이 PC 의 서버 ("이 PC" 도 됨)
+SyncPier sync add Work D:\Work STUDIO /Work · sync preview Work · sync run Work
+SyncPier later add LAPTOP D:\render.mov --to /Inbox · later run --wait
+SyncPier old STUDIO /Work/a.psd · restore STUDIO /Work/a.psd <id>   # 서버가 남긴 앞의 버전
 SyncPier sites add NAS "\\nas\media" · discover · trust list
 
 SyncPier role [client | server | both] [--json]     # 이 PC 에서 쓸 기능 보기 · 고르기
@@ -110,6 +120,7 @@ SyncPier combines ServerNow (file server) and ClientNow (file transfer) in one W
 
 - **Server**: one user list for SFTP/SCP, FTP/FTPS, WebDAV, a web page and the NOW fast link, plus Windows (SMB) share management. It is off until you turn it on, accepts only your own network by default, and keeps serving from the notification area while it is on.
 - **File transfer**: two panes or one, tabs, a queue with resume, saved sites, and discovery of SyncPier and ServerNow on your network over SFTP, FTP/FTPS, WebDAV, SMB and NOW.
+- **Two-way sync** always shows what would change first and keeps what it replaces. **Send later** delivers files when a device that is off comes online. **Drop boxes** take uploads from people without an account. **Earlier versions** (off by default) keeps what connected devices overwrite or delete.
 - While the server is on, **This PC** appears among the sites by itself, with no pairing.
 - **Choose what you use**: as client, as server, or both, on the first start and with two switches at the top of Settings. The side you turn off disappears and really stops (server, discovery, router ports, autostart and this app's firewall rule). Settings are kept and come back when you turn it on. Command line: `SyncPier role client | server | both`. Folders shared under Windows sharing stay shared.
 - The first launch can copy settings from ServerNow and ClientNow. The older apps' files are never changed.

@@ -26,6 +26,10 @@ Android 와 실제 PC 서버: `./gradlew assembleRelease -Pe2e` 로 만든 시�
 python tests/safe_upload.py <SyncPier 폴더> <작업 폴더> <첫 포트>        # 덮어쓰는 올리기가 끊길 때: 프로토콜 여섯 · 권한 · 잠금 · 죽은 서버
 python tests/settings_race.py <SyncPier 폴더> <작업 폴더> <첫 포트>      # 설정을 쓰는 순간에 읽혀도 사용자가 남는지
 python tests/settings_repair.py <SyncPier 폴더> <작업 폴더> <첫 포트>    # 깨지거나 없어진 설정: 예비 · 알림
+python tests/attack.py   <SyncPier 폴더> <작업 폴더> <첫 포트>           # 모르는 사람이 괴롭힐 때 (paramiko 가 있으면 SSH 창도)
+python tests/keepsake.py <SyncPier 폴더> <작업 폴더> <첫 포트>           # 받기함 · 앞의 버전 · 누가 왔나
+python tests/sync.py     <SyncPier 폴더> <작업 폴더> <첫 포트> [횟수] [now,sftp,ftp,dav]   # 맞추기: 아무 데서나 꺼지고 끊겨도 잃지 않는지
+python tests/news_gui.py <SyncPier 폴더> <작업 폴더> <첫 포트>           # 새 화면을 실제로 눌러 봄
 python tests/self_update.py <옛 포터블> <새 Portable.zip> <작업 폴더> <첫 포트>
 python tests/android_safe.py <emulator-55xx> <옛 apk> <새 apk> <-Pe2e apk> <나올 폴더> <PC 폴더>
 ```

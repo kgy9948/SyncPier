@@ -135,7 +135,7 @@ class Guard(
     private val maxFails: Int = 8, private val windowMs: Long = 10 * 60_000L, private val blockMs: Long = 15 * 60_000L,
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
-    private val fails = HashMap<String, ArrayDeque<Long>>()
+    private val fails = HashMap<String, ArrayDeque<Pair<Long, String>>>()
     private val blocked = HashMap<String, Long>()
 
     @Synchronized fun isBlocked(ip: String): Boolean {
@@ -145,16 +145,18 @@ class Guard(
     }
 
     /** 틀림 기록. 이번에 막히게 됐으면 true */
-    @Synchronized fun fail(ip: String): Boolean {
+    @Synchronized fun fail(ip: String, user: String = ""): Boolean {
         val now = clock()
         val q = fails.getOrPut(ip) { ArrayDeque() }
-        q.addLast(now)
-        while (q.isNotEmpty() && q.first() < now - windowMs) q.removeFirst()
+        if (fails.size > 2000) fails.entries.removeIf { it.value.isEmpty() || it.value.last().first < now - windowMs }
+        q.addLast(now to user.lowercase())
+        while (q.isNotEmpty() && q.first().first < now - windowMs) q.removeFirst()
         if (q.size >= maxFails) { blocked[ip] = now + blockMs; fails.remove(ip); return true }
         return false
     }
 
-    @Synchronized fun ok(ip: String) { fails.remove(ip) }
+    /** 맞게 들어온 이름으로 틀린 것만 잊음: 손님으로 들어와서 주인 비밀번호 세기를 되돌리지 못하게 */
+    @Synchronized fun ok(ip: String, user: String = "") { val q = fails[ip] ?: return; q.removeAll { it.second == user.lowercase() }; if (q.isEmpty()) fails.remove(ip) }
     @Synchronized fun blockedIps(): List<Pair<String, Long>> { val now = clock(); blocked.entries.removeIf { it.value <= now }; return blocked.map { it.key to it.value } }
     @Synchronized fun unblock(ip: String) { blocked.remove(ip); fails.remove(ip) }
 }
@@ -268,7 +270,11 @@ object Hub {
     }
 
     /** 이름 · 비밀번호 확인. null 이면 실패 (틀린 횟수 기록) */
-    fun login(user: String, pw: String, from: InetAddress, proto: String): Access? {
+    fun login(user: String, pw: String, from: InetAddress, proto: String): Access? = synchronized(gate) {   // 하나씩: 한꺼번에 몰아넣어 8번 제한을 넘지 못하게
+        if (guard.isBlocked(Net.ipText(from))) null else login1(user, pw, from, proto)
+    }
+    private val gate = Any()
+    private fun login1(user: String, pw: String, from: InetAddress, proto: String): Access? {
         val c = cfg
         val ip = Net.ipText(from)
         val a = when {
@@ -281,7 +287,7 @@ object Hub {
     }
 
     fun ok(a: Access, ip: String, proto: String): Access {
-        guard.ok(ip)
+        guard.ok(ip, a.user)
         if (once("login|$ip|$proto|${a.user}", 30 * 60_000L)) {
             log("login", t("$ip 로그인 ($proto · ${if (a.guest) "손님 · 읽기 전용" else a.user + if (a.write) " · 읽기 · 쓰기" else " · 읽기 전용"})",
                 "$ip signed in ($proto · ${if (a.guest) "guest · read-only" else a.user + if (a.write) " · read-write" else " · read-only"})"))
@@ -291,7 +297,7 @@ object Hub {
     }
 
     fun fail(user: String, ip: String, proto: String) {
-        val nowBlocked = guard.fail(ip)
+        val nowBlocked = guard.fail(ip, user)
         log("blocked", t("$ip 로그인 실패 ($proto · ${user.take(40)})", "$ip failed sign-in ($proto · ${user.take(40)})"))
         if (nowBlocked) log("blocked", t("$ip 를 15분 동안 막음 (10분에 8번 틀림)", "$ip blocked for 15 minutes (8 failures in 10 minutes)"))
     }

@@ -4,9 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-#if LINUX
 using NowKit;
-#endif
 
 namespace NowNet
 {
@@ -103,11 +101,13 @@ namespace NowNet
             var v = Normalize(path, cwd);
             var segs = v == "/" ? new string[0] : v.Substring(1).Split('/');
 #if LINUX
-            if (v.IndexOf('\0') >= 0) throw new VfsException(VErr.Denied, "Invalid character in name");
+            if (v.IndexOf('\0') >= 0) throw new VfsException(VErr.Denied, "Invalid character in name"); if (segs.Contains(Versions.Dir)) throw new VfsException(VErr.NoSuchFile, "No such path: " + v);
 #else
             foreach (var s in segs)
             {
                 if (s.IndexOfAny(Bad) >= 0 || s.Any(c => c < 32)) throw new VfsException(VErr.Denied, "Invalid character in name: " + s);
+                if (Versions.Dir.Equals(s.TrimEnd('.', ' '), StringComparison.OrdinalIgnoreCase) || s.StartsWith("SYNCPI~", StringComparison.OrdinalIgnoreCase)) throw new VfsException(VErr.NoSuchFile, "No such path: " + v);   // 앞의 버전은 Versions 로만 (짧은 8.3 이름으로도 못 들어가게)
+                if (s.TrimEnd('.', ' ').Length == 0) throw new VfsException(VErr.Denied, "Invalid name");   // Windows 는 점 · 빈칸뿐인 이름을 버림: "/..." 이 공유 폴더 자체가 됨
                 var bare = s.Split('.')[0].TrimEnd(' ');
                 if (Reserved.Contains(bare)) throw new VfsException(VErr.Denied, "Reserved name: " + s);
             }
@@ -133,10 +133,20 @@ namespace NowNet
             var rootSep = root.EndsWith("\\") ? root : root + "\\";
             if (!local.Equals(root, StringComparison.OrdinalIgnoreCase) && !local.StartsWith(rootSep, StringComparison.OrdinalIgnoreCase))
                 throw new VfsException(VErr.Denied, "Outside of the shared folders");
+            if (!LinksOut && segs.Length > skip && !WinLink.Inside(root, local)) throw new VfsException(VErr.Denied, "Link leads outside of the shared folder");
 #endif
-            return new VPath { Virtual = v, Mount = m, Local = local, IsMountRoot = segs.Length == skip };
+            return new VPath { Virtual = v, Mount = m, Local = local, IsMountRoot = segs.Length == skip || string.Equals(local.TrimEnd('/', '\\'), root.TrimEnd('/', '\\'), PathCmp) };
         }
 
+#if !LINUX
+        /// <summary>공유 폴더 밖을 가리키는 링크(정션)도 열기. 새로 쓰는 PC 는 꺼짐, 1.3.2 까지 쓰던 PC 는 쓰던 대로 켜짐</summary>
+        public static bool LinksOut
+        {
+            get { if (_links == null) { if (Kit.GetRaw("share.links") == null) Kit.Set("share.links", Hub.Config.Users.Count > 0); _links = Kit.GetBool("share.links", false); } return _links.Value; }
+            set { Kit.Set("share.links", value); _links = value; }
+        }
+        static bool? _links;
+#endif
         /// <summary>이름의 대소문자를 가리지 않는 Windows 와 가리는 리눅스</summary>
 #if LINUX
         internal const StringComparison PathCmp = StringComparison.Ordinal;
@@ -213,7 +223,7 @@ namespace NowNet
             }
             catch (Exception ex) { throw VfsException.From(ex); }
             var en = items.GetEnumerator();
-            bool hide = Labs.On("hidehidden");
+            bool hide = Labs.On("hidehidden"), links = LinksOut;
             while (true)
             {
                 VEntry e = null;
@@ -221,9 +231,10 @@ namespace NowNet
                 {
                     if (!en.MoveNext()) break;
                     var i = en.Current;
-                    if (i.Name.EndsWith(Keep.Ext)) continue;   // 덮어쓰는 동안 옆에 둔 앞의 파일
+                    if (i.Name.EndsWith(Keep.Ext) || i.Name.Equals(Versions.Dir, StringComparison.OrdinalIgnoreCase)) continue;   // 덮어쓰는 동안 옆에 둔 앞의 파일
                     if ((i.Attributes & FileAttributes.Hidden) != 0 && (i.Attributes & FileAttributes.System) != 0) continue;  // $RECYCLE.BIN 등
                     if (hide && ((i.Attributes & FileAttributes.Hidden) != 0 || i.Name.StartsWith("."))) continue;   // 실험실: 숨김 파일 감추기
+                    if (!links && (i.Attributes & FileAttributes.ReparsePoint) != 0 && !WinLink.Inside(Path.GetFullPath(p.Mount.Path).TrimEnd('\\'), i.FullName)) continue;
                     e = FromFs(i, i.Name, p);
                 }
                 catch (UnauthorizedAccessException) { continue; }
@@ -285,6 +296,7 @@ namespace NowNet
 #if LINUX
             NotThroughLink(p); if (Nix.Stat(p.Local) is { IsLink: true }) { try { Remove(p); } catch (Exception ex) { throw VfsException.From(ex); } return; }   // 링크는 링크만
 #endif
+            if (recursive && Versions.On && Versions.PutTree(p.Local, p.Local, UserName)) { try { Directory.Delete(p.Local, true); } catch (Exception ex) { throw VfsException.From(ex); } return; }
             if (recursive && Hub.Config.Recycle && Directory.EnumerateFileSystemEntries(p.Local).Any() && Recycle.Send(p.Local)) return;
             try { Directory.Delete(p.Local, recursive); } catch (Exception ex) { throw VfsException.From(ex); }
         }
@@ -300,6 +312,7 @@ namespace NowNet
             {
                 var a = File.GetAttributes(p.Local);
                 if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(p.Local, a & ~FileAttributes.ReadOnly);
+                if (Versions.On && new FileInfo(p.Local).Length > 0 && Versions.Put(p.Local, p.Local, UserName)) return;
                 if (Hub.Config.Recycle && Recycle.Send(p.Local)) return;
                 File.Delete(p.Local);
             }
@@ -308,7 +321,7 @@ namespace NowNet
         }
 
         /// <summary>덮일 파일 · 폴더를 잠깐 옆으로 (Keep.Hold)</summary>
-        internal Keep.Hold Hold(VPath p) { NeedWrite(p); try { return new Keep.Hold(p.Local); } catch (Exception ex) { throw VfsException.From(ex); } }
+        internal Keep.Hold Hold(VPath p) { NeedWrite(p); try { return new Keep.Hold(p.Local, UserName); } catch (Exception ex) { throw VfsException.From(ex); } }
 
         /// <summary>같은 마운트 안에서만 (다른 마운트로는 복사 후 삭제)</summary>
         public void Rename(VPath from, VPath to, bool overwrite)
@@ -325,7 +338,7 @@ namespace NowNet
                 if (!overwrite || isDir || Directory.Exists(to.Local)) throw new VfsException(VErr.Exists, "Already exists");
                 if ((File.GetAttributes(to.Local) & FileAttributes.ReadOnly) != 0) File.SetAttributes(to.Local, File.GetAttributes(to.Local) & ~FileAttributes.ReadOnly);
                 // 옮기기가 안 되면 있던 파일이 그대로 돌아옴
-                try { using (var h = new Keep.Hold(to.Local)) { MoveFile(from, to); h.Commit(); } } catch (Exception ex) { throw VfsException.From(ex); }
+                try { using (var h = new Keep.Hold(to.Local, UserName)) { MoveFile(from, to); h.Commit(); } } catch (Exception ex) { throw VfsException.From(ex); }
                 return;
             }
             try
@@ -397,13 +410,7 @@ namespace NowNet
         {
             try
             {
-#if LINUX
-                var d = new DriveInfo(p.Local ?? Mounts[0].Path);
-#else
-                var d = new DriveInfo(Path.GetPathRoot(p.Local ?? Mounts[0].Path));
-#endif
-
-                return (d.TotalSize, d.AvailableFreeSpace);
+                var (t, f) = Room.Space(p.Mount?.Path ?? Mounts[0].Path); return (t, Hub.Config.KeepFreeMB > 0 ? Math.Max(0, f - Room.Reserve(t)) : f);
             }
             catch { return (0, 0); }
         }

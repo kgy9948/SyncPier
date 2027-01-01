@@ -93,6 +93,12 @@ namespace NowNet
         public List<User> Users = new List<User>();
         /// <summary>지운 파일을 Windows 휴지통으로 (휴지통이 없는 드라이브는 바로 지워짐)</summary>
         public bool Recycle = true;
+        /// <summary>올리기가 디스크에 남겨 둘 공간 (MB, 0 = 끝까지 씀)</summary>
+        public int KeepFreeMB = 1024;
+        /// <summary>앞의 버전 남기기 (Versions.cs): 파일마다 몇 개 · 며칠 · 디스크의 몇 %</summary>
+        public bool Versions = false; public int VersionsCount = 10, VersionsDays = 30, VersionsPercent = 10;
+        /// <summary>받기함 (DropBox.cs)</summary>
+        public List<DropLink> Drops = new List<DropLink>();
         /// <summary>IP 허용 · 차단 목록 (주소 또는 CIDR, 쉼표 · 줄바꿈으로 구분). 허용이 비면 모두 (같은 네트워크 제한은 따로)</summary>
         public string AllowIps = "", DenyIps = "";
         /// <summary>웹 공유 링크 (로그인 없이 받기)</summary>
@@ -157,9 +163,11 @@ namespace NowNet
                 c.ServerName = MiniJson.Str(o, "serverName") ?? c.ServerName;
                 c.Limits = Limits.FromJson(MiniJson.Get(o, "limits"));
                 c.Web = B("web", false); c.WebTls = B("webTls", false); c.WebPort = N("webPort", c.WebPort);
-                c.Recycle = B("recycle", true); c.AllowIps = MiniJson.Str(o, "allowIps") ?? ""; c.DenyIps = MiniJson.Str(o, "denyIps") ?? "";
+                c.Recycle = B("recycle", true); c.KeepFreeMB = Math.Max(0, N("keepFree", c.KeepFreeMB)); c.AllowIps = MiniJson.Str(o, "allowIps") ?? ""; c.DenyIps = MiniJson.Str(o, "denyIps") ?? "";
                 c.Upnp = B("upnp", false); c.UpnpWhat = MiniJson.Str(o, "upnpWhat") ?? c.UpnpWhat;
                 foreach (var lo in MiniJson.Arr(MiniJson.Get(o, "links")) ?? new List<object>()) { var l = ShareLink.FromJson(lo); if (l != null) c.Links.Add(l); }
+                c.Versions = B("versions", false); c.VersionsCount = Math.Max(1, N("versionsCount", 10)); c.VersionsDays = Math.Max(1, N("versionsDays", 30)); c.VersionsPercent = Math.Max(1, Math.Min(50, N("versionsPercent", 10)));
+                foreach (var d in MiniJson.Arr(MiniJson.Get(o, "drops")) ?? new List<object>()) { var l = DropLink.FromJson(d); if (l != null) c.Drops.Add(l); }
                 var ao = MiniJson.Get(o, "admin");
                 if (ao != null) c.Admin = new User { Name = "admin", Salt = MiniJson.Str(ao, "salt") ?? "", Hash = MiniJson.Str(ao, "hash") ?? "", Iter = (int)MiniJson.Num(ao, 60000, "iter") };
                 foreach (var uo in MiniJson.Arr(MiniJson.Get(o, "users")) ?? new List<object>())
@@ -188,7 +196,8 @@ namespace NowNet
             var o = MiniJson.O("on", On, "localUser", LocalUserName, "sftp", Sftp, "ftp", Ftp, "dav", Dav, "now", Now, "discovery", Discovery, "lanOnly", LanOnly, "ftpTlsRequired", FtpTlsRequired, "davTls", DavTls,
                 "sftpPort", (double)SftpPort, "ftpPort", (double)FtpPort, "davPort", (double)DavPort, "nowPort", (double)NowPort, "pasvMin", (double)PasvMin, "pasvMax", (double)PasvMax,
                 "serverName", ServerName, "limits", Limits.ToJson(),
-                "web", Web, "webTls", WebTls, "webPort", (double)WebPort, "recycle", Recycle, "allowIps", AllowIps, "denyIps", DenyIps, "upnp", Upnp, "upnpWhat", UpnpWhat,
+                "web", Web, "webTls", WebTls, "webPort", (double)WebPort, "recycle", Recycle, "keepFree", (double)KeepFreeMB, "allowIps", AllowIps, "denyIps", DenyIps, "upnp", Upnp, "upnpWhat", UpnpWhat,
+                "versions", Versions, "versionsCount", (double)VersionsCount, "versionsDays", (double)VersionsDays, "versionsPercent", (double)VersionsPercent, "drops", Drops.Select(l => l.ToJson()).ToList(),
                 "links", Links.Select(l => l.ToJson()).ToList(), "admin", MiniJson.O("salt", Admin.Salt, "hash", Admin.Hash, "iter", (double)Admin.Iter),
                 "users", Users.Select(u => (object)MiniJson.O("name", u.Name, "salt", u.Salt, "hash", u.Hash, "iter", (double)u.Iter, "enabled", u.Enabled, "lastLogin", u.LastLogin, "link", u.LinkHash, "maxKBs", (double)u.MaxKBs, "maxConn", (double)u.MaxConn, "expires", u.Expires, "keys", u.Keys.Select(k => (object)k).ToList(),
                     "mounts", u.Mounts.Select(m => (object)MiniJson.O("name", m.Name, "path", m.Path, "write", m.Write)).ToList())).ToList());
@@ -240,35 +249,54 @@ namespace NowNet
             if (IsBanned(ip)) return null;
             if (Labs.Decoy(name, ip, proto)) return null;
             var u = Config.Find(name ?? "");
-            bool ok = false;
-            if (u != null && u.Enabled && u.Expired) { new User().SetPassword(pw ?? ""); Event(proto, name, ip, "로그인 거부: 기한이 지난 사용자"); return null; }
-            if (u != null && u.Enabled)
-            {
-                var key = CacheKey(u, pw);
-                if (OkCache.TryGetValue(key, out var t) && DateTime.UtcNow - t < TimeSpan.FromMinutes(5)) ok = true;
-                else if (u.Check(pw)) { ok = true; OkCache[key] = DateTime.UtcNow; }
-            }
-            else new User().SetPassword(pw ?? ""); // 없는 사용자도 같은 시간이 걸리게 (사용자 이름 추측 방지)
-            if (!ok)
-            {
-                Fail(ip);
-                Event(proto, name, ip, "로그인 실패");
-                return null;
-            }
-            lock (Fails) Fails.Remove(ip?.ToString() ?? "");
+            bool ok = u != null && u.Active && OkCache.TryGetValue(CacheKey(u, pw), out var t) && DateTime.UtcNow - t < TimeSpan.FromMinutes(5);
+            // 같은 주소의 확인은 한 번에 하나씩: 한꺼번에 몰아넣어 8번 제한을 넘지 못하게
+            if (!ok) lock (Gate(ip)) { if (IsBanned(ip)) return null; ok = Verify(u, name, pw, ip, proto, out bool over); if (over) return null; if (!ok) { Fail(ip, name); Event(proto, name, ip, "로그인 실패"); return null; } }
+            Forgive(ip, name);
             if (!(proto == "WebDAV" && u.LastLogin.Length > 0 && (DateTime.Now - Parse(u.LastLogin)).TotalMinutes < 5))
             {
                 u.LastLogin = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"); Touch(u);
             }
             return u;
         }
+        static bool Verify(User u, string name, string pw, IPAddress ip, string proto, out bool expired)
+        {
+            expired = false; Cpu.Wait();
+            try
+            {
+                if (u != null && u.Enabled && u.Expired) { new User().SetPassword(pw ?? ""); Event(proto, name, ip, "로그인 거부: 기한이 지난 사용자"); Fail(ip, name); return !(expired = true); }
+                if (u == null || !u.Enabled) { new User().SetPassword(pw ?? ""); return false; }   // 없는 사용자도 같은 시간이 걸리게 (사용자 이름 추측 방지)
+                if (!u.Check(pw)) return false;
+                if (OkCache.Count > 500) OkCache.Clear();
+                OkCache[CacheKey(u, pw)] = DateTime.UtcNow; return true;
+            }
+            finally { Cpu.Release(); }
+        }
+        static readonly object[] Gates = Enumerable.Range(0, 64).Select(_ => new object()).ToArray();
+        /// <summary>비밀번호 확인은 일부러 느림: 여러 주소에서 몰려도 CPU 를 다 쓰지 않게</summary>
+        static readonly SemaphoreSlim Cpu = new SemaphoreSlim(Math.Max(1, Environment.ProcessorCount / 2));
+        internal static object Gate(IPAddress ip) => Gates[(Door.Key(ip).GetHashCode() & 0x7FFFFFFF) % Gates.Length];
+        /// <summary>웹 관리자: 사용자와 같은 규칙으로 셈</summary>
+        public static bool LoginAdmin(string pw, IPAddress ip)
+        {
+            lock (Gate(ip))
+            {
+                if (IsBanned(ip)) return false; Cpu.Wait();
+                try { if (Config.Admin.Check(pw)) { Forgive(ip, "\nadmin"); return true; } } finally { Cpu.Release(); }
+                Fail(ip, "\nadmin"); return false;
+            }
+        }
         /// <summary>마지막 로그인만 적음. 파일의 지금 내용에 더함: 들고 있던 설정을 통째로 쓰면 창 · 명령줄이 방금 바꾼 것(새 사용자 · 비밀번호)이 되돌아감</summary>
-        static readonly object TouchLock = new object();
+        internal static readonly object ConfigLock = new object();
         static void Touch(User u)
         {
             string n = u.Name, at = u.LastLogin;
-            ThreadPool.QueueUserWorkItem(_ => { try { lock (TouchLock) { var c = ServerConfig.Reload(); var x = c?.Find(n); if (x == null) return; x.LastLogin = at; c.Save(); } } catch (Exception ex) { Kit.Log("마지막 로그인 저장 실패: " + ex.Message); } });
+            ThreadPool.QueueUserWorkItem(_ => { try { lock (ConfigLock) { var c = ServerConfig.Reload(); var x = c?.Find(n); if (x == null) return; x.LastLogin = at; c.Save(); } } catch (Exception ex) { Kit.Log("마지막 로그인 저장 실패: " + ex.Message); } });
         }
+        /// <summary>설정의 한 곳만 고침: 파일의 지금 내용에 더해서 저장하고, 들고 있는 것도 그것으로 바꿈</summary>
+        public static void Update(Action<ServerConfig> change) { lock (ConfigLock) { var c = ServerConfig.Reload() ?? Config; change(c); c.Save(); Adopt(c); } }
+        /// <summary>다시 읽은 설정을 들고 있는 것에 옮겨 담음. 통째로 바꿔치기하면 열려 있는 설정 화면이 옛 것을 들고 있다가, 스위치 하나를 눌러도 그사이 더한 사용자까지 되돌려 저장함</summary>
+        public static void Adopt(ServerConfig c) { if (c == Config) return; foreach (var f in typeof(ServerConfig).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)) f.SetValue(Config, f.GetValue(c)); }
         /// <summary>공개 키 로그인. probe = 서명 없이 "이 키 받나요?" 물어보기 (실패로 세지 않음)</summary>
         public static User LoginKey(string name, byte[] blob, bool probe, bool sigOk, IPAddress ip, string proto)
         {
@@ -277,8 +305,8 @@ namespace NowNet
             var u = Config.Find(name ?? "");
             bool ok = u != null && u.Active && u.HasKey(blob);
             if (probe) return ok ? u : null;
-            if (!ok || !sigOk) { Fail(ip); Event(proto, name, ip, "로그인 실패 (공개 키)"); return null; }
-            lock (Fails) Fails.Remove(ip?.ToString() ?? "");
+            if (!ok || !sigOk) { Fail(ip, name); Event(proto, name, ip, "로그인 실패 (공개 키)"); return null; }
+            Forgive(ip, name);
             u.LastLogin = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
             Touch(u);
             return u;
@@ -286,29 +314,35 @@ namespace NowNet
         static DateTime Parse(string s) => DateTime.TryParse(s, out var d) ? d : DateTime.MinValue;
 
         // ── 무차별 대입 차단: 10분 안에 8번 틀리면 15분 차단 ──
-        static readonly Dictionary<string, List<DateTime>> Fails = new Dictionary<string, List<DateTime>>();
+        static readonly Dictionary<string, List<KeyValuePair<DateTime, string>>> Fails = new Dictionary<string, List<KeyValuePair<DateTime, string>>>();
         static readonly Dictionary<string, DateTime> Bans = new Dictionary<string, DateTime>();
-        public static void Fail(IPAddress ip)
+        public static void Fail(IPAddress ip, string name = "")
         {
             if (ip == null) return;
-            var k = ip.ToString();
+            var k = Door.Key(ip); var now = DateTime.UtcNow;
             lock (Fails)
             {
-                if (!Fails.TryGetValue(k, out var l)) Fails[k] = l = new List<DateTime>();
-                l.Add(DateTime.UtcNow); l.RemoveAll(t => DateTime.UtcNow - t > TimeSpan.FromMinutes(10));
-                if (l.Count >= 8) { Bans[k] = DateTime.UtcNow.AddMinutes(15); l.Clear(); Event("", "", ip, "15분 차단 (로그인 8번 실패)"); }
+                if (Fails.Count > 2000) foreach (var x in Fails.Where(x => x.Value.All(t => now - t.Key > TimeSpan.FromMinutes(10))).Select(x => x.Key).ToList()) Fails.Remove(x);
+                if (Bans.Count > 2000) foreach (var x in Bans.Where(x => x.Value < now).Select(x => x.Key).ToList()) Bans.Remove(x);
+                if (!Fails.TryGetValue(k, out var l)) Fails[k] = l = new List<KeyValuePair<DateTime, string>>();
+                l.Add(new KeyValuePair<DateTime, string>(now, (name ?? "").ToLowerInvariant())); l.RemoveAll(t => now - t.Key > TimeSpan.FromMinutes(10));
+                if (l.Count >= 8) { Bans[k] = DateTime.UtcNow.AddMinutes(15); BanFile.Write(Bans); l.Clear(); Event("", "", ip, "15분 차단 (로그인 8번 실패)"); }
             }
         }
+        /// <summary>맞게 들어온 이름으로 틀린 것만 잊음: 자기 계정으로 들어와서 남의 비밀번호 세기를 되돌리지 못하게</summary>
+        static void Forgive(IPAddress ip, string name) { var k = Door.Key(ip); lock (Fails) if (Fails.TryGetValue(k, out var l)) { l.RemoveAll(x => x.Value == (name ?? "").ToLowerInvariant()); if (l.Count == 0) Fails.Remove(k); } }
+        /// <summary>bans.json 을 따름: 켤 때, 창 · 명령줄에서 풀었을 때</summary>
+        public static void LoadBans() { lock (Fails) { var d = BanFile.Read(); foreach (var k in Bans.Keys.Where(k => !d.ContainsKey(k)).ToList()) { Bans.Remove(k); Fails.Remove(k); } foreach (var x in d) Bans[x.Key] = x.Value; } }
         /// <summary>지정한 시간 동안 막음 (실험실의 미끼 이름 등)</summary>
         public static void Ban(IPAddress ip, TimeSpan d)
         {
             if (ip == null) return;
-            lock (Fails) Bans[ip.ToString()] = DateTime.UtcNow + d;
+            lock (Fails) { Bans[Door.Key(ip)] = DateTime.UtcNow + d; BanFile.Write(Bans); }
         }
         public static bool IsBanned(IPAddress ip)
         {
             if (ip == null) return false;
-            lock (Fails) return Bans.TryGetValue(ip.ToString(), out var until) && until > DateTime.UtcNow;
+            lock (Fails) return Bans.TryGetValue(Door.Key(ip), out var until) && until > DateTime.UtcNow;
         }
 
         /// <summary>새 연결을 받을지 (차단 · 로컬 네트워크 한정)</summary>
@@ -359,13 +393,39 @@ namespace NowNet
         public static event Action<Ev> Logged;
         /// <summary>뒤에서 도는 서버의 활동을 창에 옮겨 적음 (파일에는 그쪽이 이미 적었음)</summary>
         internal static void Mirror(Ev e, bool notify) { lock (Events) { Events.Add(e); if (Events.Count > 500) Events.RemoveRange(0, Events.Count - 500); } if (notify) Logged?.Invoke(e); }
+        /// <summary>밖에서 온 글을 한 줄 · 알맞은 길이로 (기록에 가짜 줄을 끼워 넣거나 디스크를 채우지 못하게)</summary>
+        static string Line(string s, int max)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            if (s.Length > max) s = s.Substring(0, max) + "…";
+            if (s.Any(char.IsControl)) s = new string(s.Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+            return s;
+        }
+        static readonly Dictionary<string, DateTime> Told = new Dictionary<string, DateTime>();
+        /// <summary>받지 않은 연결: 같은 주소 · 같은 까닭은 10분에 한 번만 적음</summary>
+        public static void Refused(string proto, IPAddress ip, string why)
+        {
+            var k = Door.Key(ip) + "|" + why;
+            lock (Told) { if (Told.TryGetValue(k, out var t) && DateTime.UtcNow - t < TimeSpan.FromMinutes(10)) return; if (Told.Count > 500) Told.Clear(); Told[k] = DateTime.UtcNow; }
+            Event(proto, "", ip, "접속 거부: " + why);
+        }
+        public const long LogMax = 5 << 20;
+        static int _logN;
+        /// <summary>기록이 5 MB 를 넘으면 앞의 것을 activity.old.log 로 (둘까지만)</summary>
+        static void Roll(string f)
+        {
+            if (_logN++ % 200 != 0) return;
+            var i = new FileInfo(f); if (!i.Exists || i.Length < LogMax) return;
+            var old = Path.Combine(Kit.DataDir, "activity.old.log"); File.Delete(old); File.Move(f, old);
+        }
         public static void Event(string proto, string user, object remote, string text)
         {
-            var e = new Ev { At = DateTime.Now, Proto = proto ?? "", User = user ?? "", Remote = remote is IPEndPoint ie ? Net.Clean(ie.Address).ToString() : remote is IPAddress ia ? Net.Clean(ia).ToString() : remote?.ToString() ?? "", Text = text };
+            user = Line(user, 64); text = Line(text, 1000);
+            var e = new Ev { At = DateTime.Now, Proto = proto ?? "", User = user, Remote = remote is IPEndPoint ie ? Net.Clean(ie.Address).ToString() : remote is IPAddress ia ? Net.Clean(ia).ToString() : remote?.ToString() ?? "", Text = text };
             lock (Events) { Events.Add(e); if (Events.Count > 500) Events.RemoveRange(0, Events.Count - 500); }
             try
             {
-                lock (Events) File.AppendAllText(Path.Combine(Kit.DataDir, "activity.log"), $"{e.At:yyyy-MM-dd HH:mm:ss}\t{e.Proto}\t{e.User}\t{e.Remote}\t{e.Text}\r\n", Encoding.UTF8);
+                lock (Events) { var f = Path.Combine(Kit.DataDir, "activity.log"); Roll(f); File.AppendAllText(f, $"{e.At:yyyy-MM-dd HH:mm:ss}\t{e.Proto}\t{e.User}\t{e.Remote}\t{e.Text}\r\n", Encoding.UTF8); }
             }
             catch { }
             Logged?.Invoke(e);

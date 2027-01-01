@@ -71,13 +71,13 @@ namespace SncClient
             _sock.ReceiveTimeout = 120000;
         }
 
-        Dictionary<string, object> Call(Dictionary<string, object> req)
+        Dictionary<string, object> Call(Dictionary<string, object> req) { var r = Ask(req); Check(r); return r; }
+        Dictionary<string, object> Ask(Dictionary<string, object> req)
         {
             Dictionary<string, object> r;
             try { Write(_s, req); _s.Flush(); r = Read(_s); }
             catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException || ex is SocketException) { Kill(); throw new RemoteException(I18n.T("연결이 끊겼습니다."), ex); }
             if (r == null) { Kill(); throw new RemoteException(I18n.T("연결이 끊겼습니다.")); }
-            Check(r);
             return r;
         }
 
@@ -109,16 +109,34 @@ namespace SncClient
             catch (RemoteException) when (!_dead) { return null; }
         }
 
+        /// <summary>없을 때만 null, 권한 · 연결 문제는 오류로</summary>
+        public RItem StatOrFail(string path)
+        {
+            var r = Ask(MiniJson.O("op", "stat", "path", path)); if (!B(r, "ok") && (S(r, "code") == "NoSuchFile" || S(r, "code") == "NotDir")) return null;
+            Check(r); var it = Item(r); if (path.Trim('/').Length == 0) it.Name = "/"; return it;
+        }
+        public sealed class Old { public string Id, Name, User; public long Size; public DateTime At; public int Count; }
+        /// <summary>앞의 버전 (파일) · 지운 파일 (폴더, gone). 서버가 모르거나(1.3.2 까지) 안 되면 null. on = 서버가 지금 남기고 있나</summary>
+        public List<Old> Versions(string path, bool gone, out bool on, out bool write)
+        {
+            var r = Ask(MiniJson.O("op", "versions", "path", path, "gone", gone)); on = B(r, "on"); write = B(r, "write"); if (!B(r, "ok")) { if (S(r, "code") == "Unsupported") return null; Check(r); }
+            return (MiniJson.Arr(r.TryGetValue("items", out var v) ? v : null) ?? new List<object>()).Select(MiniJson.Obj).Select(o => new Old { Id = S(o, "id"), Name = S(o, "n"), User = S(o, "u"), Size = L(o, "s"), At = FromMs(L(o, "m")).ToLocalTime(), Count = (int)L(o, "c", 1) }).ToList();
+        }
+        public void GetOld(string path, string id, Stream dst, Action<long> progress, CancellationToken ct) => GetRange(path, 0, -1, dst, progress, ct, false, id);
+        public void Restore(string path, string id) => Call(MiniJson.O("op", "restore", "path", path, "id", id));
+        /// <summary>서버가 계산한 SHA-256 (base64). 모르는 서버(1.3.2 까지)면 null</summary>
+        public string Hash(string path) { var r = Ask(MiniJson.O("op", "hash", "path", path)); return B(r, "ok") ? S(r, "sha256") : null; }
+
         public (long total, long free) Space(string path) { var r = Call(MiniJson.O("op", "space", "path", path)); return (L(r, "total"), L(r, "free")); }
 
         public void Download(string path, Stream dst, long offset, Action<long> progress, CancellationToken ct) => GetRange(path, offset, -1, dst, progress, ct, true);
 
         /// <summary>off 부터 count 바이트 (count &lt; 0 = 끝까지)</summary>
-        public long GetRange(string path, long off, long count, Stream dst, Action<long> progress, CancellationToken ct, bool log)
+        public long GetRange(string path, long off, long count, Stream dst, Action<long> progress, CancellationToken ct, bool log, string ver = null)
         {
             var req = MiniJson.O("op", "get", "path", path, "off", (double)off);
             if (count >= 0) req["count"] = (double)count;
-            if (log) req["log"] = true;
+            if (log) req["log"] = true; if (ver != null) req["ver"] = ver;
             var r = Call(req);
             long n = L(r, "len");
             var buf = new byte[1 << 20];

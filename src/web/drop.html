@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>SyncPier</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--line:#d5dae3;--text:#1b1f27;--sub:#667085;--acc:#1F5BD8;--on:#fff;--bad:#c93434;--ok:#1d8a50}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#1d212a;--line:#343b48;--text:#e7e9ee;--sub:#9aa3b2;--acc:#6993EA;--on:#101114;--bad:#ef5b5b;--ok:#2fbf71}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI Variable","Segoe UI","Malgun Gothic",system-ui,sans-serif;display:flex;justify-content:center;padding:6vh 16px}
+main{width:min(560px,100%)}
+h1{font-size:21px;margin:0 0 4px;overflow-wrap:anywhere}p{margin:0 0 18px;color:var(--sub)}
+label{display:block;border:2px dashed var(--line);border-radius:14px;background:var(--card);padding:38px 18px;text-align:center;cursor:pointer}
+label.on,label:focus-within{border-color:var(--acc)}label b{display:block;font-size:16px;margin-bottom:4px}label span{color:var(--sub)}
+input{position:absolute;opacity:0;width:1px;height:1px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:10px}
+.r{display:flex;gap:12px;justify-content:space-between}.r span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.r span:last-child{flex:none;color:var(--sub)}
+.bar{height:4px;border-radius:2px;background:var(--line);margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.bad{color:var(--bad)!important}.ok{color:var(--ok)!important}
+footer{margin-top:22px;font-size:13px;color:var(--sub)}
+</style>
+</head>
+<body>
+<main>
+<h1 id="t"></h1><p id="s"></p>
+<label id="d"><input type="file" id="i" multiple><b id="b"></b><span id="h"></span></label>
+<div id="l" aria-live="polite"></div>
+<footer id="n"></footer>
+</main>
+<script type="application/json" id="info">/*INFO*/</script>
+<script>
+"use strict";
+const I = JSON.parse(document.getElementById("info").textContent), $ = id => document.getElementById(id), KO = (navigator.language||"ko").toLowerCase().startsWith("ko");
+const X = KO ? {s:"{0} 에 파일을 보냅니다",b:"파일을 고르거나 여기에 끌어다 놓으세요",h:"모두 합쳐 {0} 까지 · {1} 까지 받음",n:"보낸 파일은 받는 사람만 볼 수 있습니다. 이미 있는 파일은 바뀌지 않습니다.",wait:"기다리는 중",done:"보냈습니다",full:"남은 크기보다 큽니다",end:"받기가 끝난 주소입니다",fail:"보내지 못했습니다. 다시 시도해 주세요",again:"다시",gone:"주소가 없거나 기한이 지났습니다.",dir:"폴더는 보낼 수 없습니다"}
+ : {s:"Send files to {0}",b:"Choose files or drop them here",h:"Up to {0} in total, until {1}",n:"Only the recipient can see what you send. Existing files are never changed.",wait:"Waiting",done:"Sent",full:"Larger than the space left",end:"This address no longer accepts files",fail:"Not sent. Please try again",again:"Retry",gone:"This address does not exist or has expired.",dir:"Folders cannot be sent"};
+const F = (s,...a) => a.reduce((r,v,i) => r.replace("{"+i+"}", v), s), size = n => { const u=["B","KB","MB","GB","TB"]; let i=0; while (n>=1024&&i<4){n/=1024;i++} return (i?n.toFixed(n<10?1:0):n)+" "+u[i]; };
+document.documentElement.lang = KO ? "ko" : "en";
+if (!I.ok) { $("t").textContent = "SyncPier"; $("s").textContent = X.gone; $("d").remove(); }
+else { $("t").textContent = I.title || F(X.s, I.server); $("s").textContent = I.title ? F(X.s, I.server) : ""; document.title = $("t").textContent; $("b").textContent = X.b; $("h").textContent = F(X.h, size(I.left), I.until); $("n").textContent = X.n; }
+const Q = []; let busy = false;
+function add(files){ for (const f of files){ const q = {f, el:document.createElement("div")}; q.el.className = "f"; q.el.innerHTML = '<div class="r"><span></span><span></span></div><div class="bar"><i></i></div>'; const c = q.el.querySelectorAll("span"); c[0].textContent = f.name; q.st = c[1]; q.st.textContent = X.wait; q.bar = q.el.querySelector("i"); $("l").prepend(q.el); Q.push(q); } run(); }
+function say(q, t, c){ q.st.textContent = t; q.st.className = c||""; }
+async function run(){ if (busy) return; busy = true;
+  for (let q; q = Q.shift();) { q.bar.style.width = "0"; const st = await new Promise(res => { const x = new XMLHttpRequest(); x.open("PUT", location.pathname.replace(/\/$/,"") + "?n=" + encodeURIComponent(q.f.name) + "&mt=" + q.f.lastModified); x.setRequestHeader("X-SN","1");
+      x.upload.onprogress = e => { if (e.lengthComputable){ const p = e.loaded/e.total*100; q.bar.style.width = p+"%"; say(q, Math.floor(p)+"%"); } }; x.onload = () => res(x.status); x.onerror = () => res(0); x.send(q.f); });
+    if (st === 200) { q.bar.style.width = "100%"; say(q, X.done + " · " + size(q.f.size), "ok"); }
+    else { say(q, st === 413 ? X.full : st === 404 ? X.end : X.fail, "bad"); if (st !== 413 && st !== 404) { const b = document.createElement("a"); b.href = "#"; b.textContent = " " + X.again; b.onclick = e => { e.preventDefault(); say(q, X.wait); Q.push(q); run(); }; q.st.append(b); } } }
+  busy = false; }
+$("i") && ($("i").onchange = e => { add(e.target.files); e.target.value = ""; });
+addEventListener("dragover", e => { e.preventDefault(); $("d") && $("d").classList.add("on"); }); addEventListener("dragleave", () => $("d") && $("d").classList.remove("on"));
+addEventListener("drop", e => { e.preventDefault(); if (!$("d")) return; $("d").classList.remove("on"); add([...e.dataTransfer.files]); });
+addEventListener("beforeunload", e => { if (busy) e.preventDefault(); });
+</script>
+</body>
+</html>

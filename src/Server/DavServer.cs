@@ -53,12 +53,13 @@ namespace NowNet
                 var ip = Net.Clean((s.RemoteEndPoint as IPEndPoint)?.Address);
                 if (!Hub.Accept(ip, out var why)) { try { s.Close(); } catch { } continue; }
                 Labs.Tune(s);
+                var door = Door.Enter(s, ip, Name); if (door == null) continue;
                 lock (_socks) _socks.Add(s);
                 new Thread(() =>
                 {
-                    try { new DavConn(s, Tls).Run(); }
+                    try { new DavConn(s, Tls) { Gate = door }.Run(); }
                     catch { }
-                    finally { lock (_socks) _socks.Remove(s); try { s.Close(); } catch { } }
+                    finally { door.Dispose(); lock (_socks) _socks.Remove(s); try { s.Close(); } catch { } }
                 }) { IsBackground = true, Name = "dav-conn" }.Start();
             }
         }
@@ -74,6 +75,7 @@ namespace NowNet
 
     sealed class DavConn
     {
+        public Door Gate;
         readonly Socket _sock; readonly bool _tls;
         // 읽기 · 쓰기 버퍼를 따로: 하나로 쓰면 본문이 아직 버퍼에 남아 있을 때 거절 응답(401 · 403 …)을 못 쓰고 연결이 끊김
         Stream _s, _in; readonly IPEndPoint _ep;
@@ -84,6 +86,7 @@ namespace NowNet
 
         public void Run()
         {
+            _sock.ReceiveTimeout = 60000; _sock.SendTimeout = 120000;   // 말이 없거나 받아 가지 않는 상대가 스레드를 붙잡지 못하게 (TLS 인사도 포함)
             _s = new NetworkStream(_sock, true);
             if (_tls)
             {
@@ -93,18 +96,18 @@ namespace NowNet
             }
             _in = new BufferedStream(_s, 64 * 1024);
             _s = new BufferedStream(_s, 64 * 1024);
-            _sock.ReceiveTimeout = 120000;
             try
             {
                 while (true)
                 {
                     var req = ReadHead();
                     if (req == null) break;
+                    Gate.Wait(45000);
                     bool keep = !string.Equals(req["Connection"], "close", StringComparison.OrdinalIgnoreCase) && req.Version != "HTTP/1.0";
                     try { if (!Handle(req)) keep = false; }
                     catch (VfsException ex) { Simple(ex.Code == VErr.NoSuchFile ? 404 : ex.Code == VErr.Denied ? 403 : ex.Code == VErr.Exists ? 405 : ex.Code == VErr.NotEmpty ? 409 : 500, ex.Message); }
                     if (!DrainBody(req)) keep = false;
-                    _s.Flush();
+                    _s.Flush(); Gate.Wait(45000);
                     if (!keep) break;
                 }
             }
@@ -189,8 +192,8 @@ namespace NowNet
         bool DrainBody(HttpReq r)
         {
             if (_expect) { _bodyLeft = 0; return r.ContentLength <= 0 && !r.Chunked; }
-            var b = new byte[16384];
-            while (ReadBody(b, 0, b.Length) > 0) { }
+            var b = new byte[16384]; long n = 0; int k;
+            while ((k = ReadBody(b, 0, b.Length)) > 0) if ((n += k) > 8 << 20) return false;   // 거절한 올리기를 끝없이 받아 주지 않음
             return true;
         }
         byte[] ReadAllBody(int max = 1 << 20)
@@ -252,6 +255,7 @@ namespace NowNet
                                 _sess = Hub.Open("WebDAV", _ep, () => { try { _sock.Close(); } catch { } });
                                 _sess.User = _who = u.Name;
                             }
+                            Gate.In();
                             return u;
                         }
                     }
@@ -317,6 +321,9 @@ namespace NowNet
         };
 
         static string Etag(VEntry e) => "\"" + e.MTime.Ticks.ToString("x") + "-" + e.Size.ToString("x") + "\"";
+        internal const string Sandbox = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+        /// <summary>브라우저가 스크립트를 돌릴 수 있는 종류</summary>
+        internal static bool Active(string mime) => mime.StartsWith("text/html") || mime.IndexOf("xml", StringComparison.Ordinal) >= 0;
         internal static string Mime(string name)
         {
             switch (Path.GetExtension(name).ToLowerInvariant())
@@ -401,7 +408,7 @@ namespace NowNet
             var names = new List<(string ns, string name)>();
             try
             {
-                var doc = new XmlDocument(); doc.LoadXml(Encoding.UTF8.GetString(body));
+                var doc = SafeXml.Load(body);
                 var nsm = new XmlNamespaceManager(doc.NameTable); nsm.AddNamespace("D", "DAV:");
                 foreach (XmlNode prop in doc.SelectNodes("//D:set/D:prop/* | //D:remove/D:prop/*", nsm))
                 {
@@ -456,7 +463,7 @@ namespace NowNet
                 }
                 else { code = 206; h["Content-Range"] = $"bytes {from}-{to}/{e.Size}"; }
             }
-            h["Content-Type"] = Mime(e.Name);
+            h["Content-Type"] = Mime(e.Name); h["X-Content-Type-Options"] = "nosniff"; if (Active(h["Content-Type"])) h["Content-Security-Policy"] = Sandbox;
             long len = Math.Max(0, to - from + 1);
             using (var f = fs.OpenRead(vp))
             {
@@ -492,7 +499,7 @@ namespace NowNet
             }
             if (n > 0 || existed == null) Hub.Event("WebDAV", u.Name, Ip, "업로드 " + vp.Virtual + " (" + SftpServer.Fmt(n) + ")");
             var e = fs.Stat(vp);
-            Head(existed == null ? 201 : 204, existed == null ? "Created" : "No Content", new Dictionary<string, string> { ["ETag"] = Etag(e) }, 0);
+            Head(existed == null ? 201 : 204, existed == null ? "Created" : "No Content", e == null ? null : new Dictionary<string, string> { ["ETag"] = Etag(e) }, 0);
         }
 
         void CopyMove(HttpReq r, Vfs fs, VPath vp, User u)
@@ -500,7 +507,9 @@ namespace NowNet
             var dest = r["Destination"];
             if (dest == null) { Simple(400, "Destination required"); return; }
             string dpath;
-            try { dpath = Uri.IsWellFormedUriString(dest, UriKind.Absolute) ? Decode(new Uri(dest).AbsolutePath) : Decode(dest); } catch { Simple(400); return; }
+            // 괄호 · 따옴표가 그대로 든 주소를 .NET 은 바른 주소로 보지 않음 → 직접 나눔
+            int at = dest.IndexOf("://", StringComparison.Ordinal); if (at > 0 && at < 8) { int sl = dest.IndexOf('/', at + 3); dest = sl < 0 ? "/" : dest.Substring(sl); }
+            int qm = dest.IndexOf('?'); dpath = Decode(qm < 0 ? dest : dest.Substring(0, qm));
             var to = fs.Resolve(dpath);
             bool overwrite = !string.Equals(r["Overwrite"], "F", StringComparison.OrdinalIgnoreCase);
             var e = fs.Stat(vp);
@@ -520,8 +529,9 @@ namespace NowNet
             Hub.Event("WebDAV", u.Name, Ip, (r.Method == "MOVE" ? "이동 " : "복사 ") + vp.Virtual + " → " + to.Virtual);
             Head(te != null ? 204 : 201, te != null ? "No Content" : "Created", null, 0);
         }
-        static void CopyTree(Vfs fs, VPath from, VPath to, VEntry e)
+        static void CopyTree(Vfs fs, VPath from, VPath to, VEntry e, int deep = 0)
         {
+            if (deep > 100) throw new VfsException(VErr.Failure, "Folders are nested too deeply");
             if (!e.IsDir)
             {
                 using (var a = fs.OpenRead(from)) using (var b = fs.OpenWrite(to, FileMode.Create)) { a.CopyTo(b, 256 * 1024); Vfs.Finish(b); }
@@ -529,7 +539,7 @@ namespace NowNet
             }
             fs.Mkdir(to);
             foreach (var c in fs.List(from).ToList())
-                CopyTree(fs, fs.Resolve(Vfs.Join(from.Virtual, c.Name)), fs.Resolve(Vfs.Join(to.Virtual, c.Name)), c);
+                CopyTree(fs, fs.Resolve(Vfs.Join(from.Virtual, c.Name)), fs.Resolve(Vfs.Join(to.Virtual, c.Name)), c, deep + 1);
         }
 
         /// <summary>잠금은 흉내만 (Windows · macOS 는 잠금이 돼야 쓰기를 함)</summary>
@@ -542,14 +552,14 @@ namespace NowNet
             {
                 if (body.Length > 0)
                 {
-                    var doc = new XmlDocument(); doc.LoadXml(Encoding.UTF8.GetString(body));
+                    var doc = SafeXml.Load(body);
                     var nsm = new XmlNamespaceManager(doc.NameTable); nsm.AddNamespace("D", "DAV:");
                     owner = doc.SelectSingleNode("//D:owner", nsm)?.InnerXml ?? "";
                 }
             }
             catch { }
             var xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:prop xmlns:D=\"DAV:\"><D:lockdiscovery><D:activelock>" +
-                "<D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>" + (r["Depth"] ?? "infinity") + "</D:depth>" +
+                "<D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>" + (r["Depth"] == "0" ? "0" : "infinity") + "</D:depth>" +
                 "<D:owner>" + owner + "</D:owner><D:timeout>Second-3600</D:timeout><D:locktoken><D:href>" + token + "</D:href></D:locktoken>" +
                 "<D:lockroot><D:href>" + SecurityElementEscape(Encode(vp.Virtual)) + "</D:href></D:lockroot></D:activelock></D:lockdiscovery></D:prop>";
             Send(200, "application/xml; charset=utf-8", Encoding.UTF8.GetBytes(xml), new Dictionary<string, string> { ["Lock-Token"] = "<" + token + ">" });

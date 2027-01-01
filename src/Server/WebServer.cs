@@ -55,12 +55,13 @@ namespace NowNet
                 var ip = Net.Clean((s.RemoteEndPoint as IPEndPoint)?.Address);
                 if (!Hub.Accept(ip, out _)) { try { s.Close(); } catch { } continue; }
                 Labs.Tune(s);
+                var door = Door.Enter(s, ip, Name); if (door == null) continue;
                 lock (_socks) _socks.Add(s);
                 new Thread(() =>
                 {
-                    try { new WebConn(s, Tls).Run(); }
+                    try { new WebConn(s, Tls) { Gate = door }.Run(); }
                     catch { }
-                    finally { lock (_socks) _socks.Remove(s); try { s.Close(); } catch { } }
+                    finally { door.Dispose(); lock (_socks) _socks.Remove(s); try { s.Close(); } catch { } }
                 }) { IsBackground = true, Name = "web-conn" }.Start();
             }
         }
@@ -68,7 +69,7 @@ namespace NowNet
 
     sealed class WebSession
     {
-        public string Token, User; public bool Admin; public IPAddress Ip;
+        public string Token, User, Hash, Sees; public bool Admin; public IPAddress Ip;
         public DateTime Until; public Hub.Session Hs; public Vfs Fs;
     }
 
@@ -77,6 +78,7 @@ namespace NowNet
         static readonly ConcurrentDictionary<string, WebSession> Tokens = new ConcurrentDictionary<string, WebSession>();
         static readonly TimeSpan Idle = TimeSpan.FromHours(12);
 
+        public Door Gate;
         readonly Socket _sock; readonly bool _tls; readonly IPEndPoint _ep;
         Stream _s, _in;   // _s = 쓰기 버퍼, _in = 읽기 버퍼 (BufferedStream 하나로 섞어 쓰면 읽다 남은 본문이 있을 때 쓰기가 실패)
         IPAddress Ip => Net.Clean(_ep?.Address);
@@ -87,6 +89,7 @@ namespace NowNet
 
         public void Run()
         {
+            _sock.ReceiveTimeout = 60000; _sock.SendTimeout = 120000;   // 말이 없거나 받아 가지 않는 상대가 스레드를 붙잡지 못하게 (TLS 인사도 포함)
             _s = new NetworkStream(_sock, true);
             if (_tls)
             {
@@ -97,7 +100,6 @@ namespace NowNet
             var raw = _s;
             _in = new BufferedStream(raw, 64 * 1024);
             _s = new BufferedStream(raw, 64 * 1024);
-            _sock.ReceiveTimeout = 120000;
             try
             {
                 while (true)
@@ -105,14 +107,14 @@ namespace NowNet
                     var r = ReadHead();
                     if (r == null) break;
                     bool keep = !string.Equals(r["Connection"], "close", StringComparison.OrdinalIgnoreCase) && r.Version != "HTTP/1.0";
-                    _close = false;
+                    _close = false; Gate.Wait(45000);
                     try { Handle(r); }
                     catch (VfsException ex) { Err(ex.Code == VErr.NoSuchFile ? 404 : ex.Code == VErr.Denied ? 403 : ex.Code == VErr.Exists || ex.Code == VErr.NotEmpty ? 409 : 500, ex.Message); }
                     catch (IOException) { throw; }
                     catch (Exception ex) { Err(500, ex.Message); }
                     if (_close) break;
                     if (_bodyLeft > 0) { if (_bodyLeft > (8 << 20)) break; var b = new byte[16384]; while (ReadBody(b, 0, b.Length) > 0) { } }
-                    _s.Flush();
+                    _s.Flush(); Gate.Wait(45000);
                     if (!keep) break;
                 }
             }
@@ -174,7 +176,7 @@ namespace NowNet
         }
 
         static string Reason(int c) => c == 200 ? "OK" : c == 204 ? "No Content" : c == 206 ? "Partial Content" : c == 302 ? "Found" : c == 304 ? "Not Modified" : c == 400 ? "Bad Request" : c == 401 ? "Unauthorized"
-            : c == 403 ? "Forbidden" : c == 404 ? "Not Found" : c == 409 ? "Conflict" : c == 411 ? "Length Required" : c == 416 ? "Range Not Satisfiable" : c == 429 ? "Too Many Requests" : c == 503 ? "Service Unavailable" : "Error";
+            : c == 403 ? "Forbidden" : c == 404 ? "Not Found" : c == 409 ? "Conflict" : c == 405 ? "Method Not Allowed" : c == 411 ? "Length Required" : c == 413 ? "Payload Too Large" : c == 416 ? "Range Not Satisfiable" : c == 429 ? "Too Many Requests" : c == 503 ? "Service Unavailable" : "Error";
 
         void Head(int code, IDictionary<string, string> h, long len)
         {
@@ -219,10 +221,17 @@ namespace NowNet
             string ck = r["Cookie"] ?? "", tok = null;
             foreach (var part in ck.Split(';')) { var t = part.Trim(); if (t.StartsWith("sn=")) tok = t.Substring(3); }
             if (tok == null || !Tokens.TryGetValue(tok, out var s) || !s.Ip.Equals(Ip)) return null;
-            if (!s.Admin && (Hub.Config.Find(s.User) is User u ? !u.Active : true)) { End(s); return null; }
-            s.Until = now + Idle;
+            // 비밀번호를 바꾸거나 사용자를 끄면 전에 한 로그인도 끝남. 보이는 폴더가 바뀌면 바로 따름
+            if (s.Admin) { if (s.Hash != Hub.Config.Admin.Hash) { End(s); return null; } }
+            else
+            {
+                var u = Hub.Config.Find(s.User); if (u == null || !u.Active || u.Hash != s.Hash) { End(s); return null; }
+                string sees = Sees(u); if (sees != s.Sees) { s.Sees = sees; s.Fs = u.Fs(); }
+            }
+            s.Until = now + Idle; Gate.In();
             return s;
         }
+        static string Sees(User u) => string.Join("|", u.Mounts.Select(m => m.Name + "*" + m.Path + "*" + m.Write));
         static void End(WebSession s)
         {
             if (s == null || !Tokens.TryRemove(s.Token, out _)) return;
@@ -250,11 +259,12 @@ namespace NowNet
             }
             var q = ParseQuery(r.Query);
             if (r.Method == "GET" && path.StartsWith("/s/")) { ShareGet(r, path.Substring(3)); return; }
+            if (path.StartsWith("/d/") && (r.Method == "GET" || r.Method == "PUT")) { Drop(r, path.Substring(3).TrimEnd('/'), q); return; }
             if (r.Method == "GET" && (path == "/dl" || path == "/zip"))
             {
                 var s = Session(r);
                 if (s == null || s.Admin) { Err(401, "login"); return; }
-                if (path == "/dl") Download(r, s.Fs, s.User, s.Hs, q.TryGetValue("p", out var p) ? p : "/", q.ContainsKey("inline"));
+                if (path == "/dl") Download(r, s.Fs, s.User, s.Hs, q.TryGetValue("p", out var p) ? p : "/", q.ContainsKey("inline"), null, q.TryGetValue("ver", out var ver) ? ver : null);
                 else Zip(s.Fs, s.User, s.Hs, (q.TryGetValue("p", out var ps) ? ps : "").Split('\n').Where(x => x.Length > 0).ToList());
                 return;
             }
@@ -267,14 +277,14 @@ namespace NowNet
             if (api == "me")
             {
                 if (ss == null) { Json(MiniJson.O("ok", false, "server", Hub.Config.ServerName, "admin", Hub.Config.Admin.Hash.Length > 0)); return; }
-                Json(MiniJson.O("ok", true, "user", ss.User, "role", ss.Admin ? "admin" : "user", "server", Hub.Config.ServerName, "version", Kit.Version, "recycle", Hub.Config.Recycle));
+                Json(MiniJson.O("ok", true, "user", ss.User, "role", ss.Admin ? "admin" : "user", "server", Hub.Config.ServerName, "version", Kit.Version, "recycle", Hub.Config.Recycle, "versions", Versions.On));
                 return;
             }
             if (ss == null) { Err(401, "login"); return; }
             if (api.StartsWith("a/"))
             {
                 if (!ss.Admin) { Err(403, "admin only"); return; }
-                Admin(r, api.Substring(2), q);
+                Admin(r, api.Substring(2), q, ss);
                 return;
             }
             if (ss.Admin) { Err(403, "user only"); return; }
@@ -291,8 +301,8 @@ namespace NowNet
             {
                 var a = Hub.Config.Admin;
                 if (a.Hash.Length == 0) { Err(403, "no admin password"); return; }
-                if (!a.Check(pass)) { Thread.Sleep(700); Hub.Fail(Ip); Hub.Event("Web", "admin", Ip, "관리자 로그인 실패"); Err(401, "wrong password"); return; }
-                s.Admin = true; s.User = "admin";
+                if (!Hub.LoginAdmin(pass, Ip)) { Thread.Sleep(700); Hub.Event("Web", "admin", Ip, "관리자 로그인 실패"); Err(401, "wrong password"); return; }
+                s.Admin = true; s.User = "admin"; s.Hash = a.Hash;
                 Hub.Event("Web", "admin", Ip, "관리자 로그인");
             }
             else
@@ -301,7 +311,7 @@ namespace NowNet
                 if (u == null) { Thread.Sleep(500); Err(401, "wrong password"); return; }
                 string deny = Throttle.Deny(u.Name);
                 if (deny != null) { Hub.Event("Web", u.Name, Ip, "접속 거부: " + deny); Err(503, deny); return; }
-                s.User = u.Name; s.Fs = u.Fs();
+                s.User = u.Name; s.Hash = u.Hash; s.Sees = Sees(u); s.Fs = u.Fs();
                 s.Hs = Hub.Open("Web", _ep, () => End(s)); s.Hs.User = u.Name;
                 Hub.Event("Web", u.Name, Ip, "로그인");
             }
@@ -389,6 +399,21 @@ namespace NowNet
                     Hub.Event("Web", s.User, Ip, "공유 링크 만듦 " + vp.Virtual);
                     Json(MiniJson.O("ok", true, "token", tok, "url", "/s/" + tok, "link", link.Public())); return;
                 }
+                case "drop":
+                {
+                    var b = ReadJson(); var vp = fs.Resolve(MiniJson.Str(b, "p") ?? ""); if (vp.IsRoot || fs.Stat(vp)?.IsDir != true) { Err(404, "not found"); return; } if (!vp.CanWrite) { Err(403, "Read-only folder"); return; }
+                    int days = (int)MiniJson.Num(b, 7, "days"), mb = (int)MiniJson.Num(b, 2048, "mb"); if (days < 1 || days > 365 || mb < 1 || mb > 10 << 20) { Err(400, "bad request"); return; }
+                    if (Hub.Config.Drops.Count(x => !x.Dead && string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase)) >= 50) { Err(400, "too many links"); return; }
+                    var tok = DropLink.Create(s.User, vp.Virtual, MiniJson.Str(b, "title"), days, mb, out var l); Hub.Event("Web", s.User, Ip, "받기함 만듦 " + vp.Virtual); Json(MiniJson.O("ok", true, "url", "/d/" + tok, "link", l.Public())); return;
+                }
+                case "drops": Json(MiniJson.O("ok", true, "links", Hub.Config.Drops.Where(x => string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase)).Select(x => x.Public()).ToList())); return;
+                case "undrop": { var b = ReadJson(); if (DropLink.Remove(MiniJson.Str(b, "id") ?? "", s.User)) Hub.Event("Web", s.User, Ip, "받기함 닫음"); Ok(); return; }
+                case "versions":
+                {
+                    var vp = fs.Resolve(q.TryGetValue("p", out var p) ? p : "/"); var l = q.ContainsKey("gone") ? Versions.Gone(vp) : Versions.List(vp);
+                    Json(MiniJson.O("ok", true, "on", Versions.On, "write", vp.CanWrite, "items", l.Select(x => (object)MiniJson.O("id", x.Id, "n", x.Name, "s", (double)x.Size, "m", Ms(x.At.ToUniversalTime()), "u", x.User, "c", (double)x.Count)).ToList())); return;
+                }
+                case "restore": { var b = ReadJson(); var vp = fs.Resolve(MiniJson.Str(b, "p") ?? ""); Versions.Restore(fs, vp, MiniJson.Str(b, "id"), s.User); Hub.Event("Web", s.User, Ip, "앞의 버전으로 되돌림 " + vp.Virtual); Ok(); return; }
                 case "shares":
                 {
                     List<object> mine; lock (Hub.Config.Links) mine = Hub.Config.Links.Where(x => string.Equals(x.User, s.User, StringComparison.OrdinalIgnoreCase)).Select(x => x.Public()).ToList();
@@ -412,8 +437,7 @@ namespace NowNet
             var l = ShareLink.Find(Dec(tok));
             if (l == null) { Hub.Fail(Ip); Thread.Sleep(300); Gone(); return; }
             bool expired = l.Expires.Length > 0 && DateTime.TryParse(l.Expires, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var ex) && DateTime.Now > ex;
-            bool used = l.Max > 0 && l.Count >= l.Max;
-            if (expired || (used && r["Range"] == null)) { Gone(); return; }   // 한 번만 받기: 끊긴 받기를 이어받는 것(Range)은 허용
+            if (expired) { Gone(); return; }
             var u = Hub.Config.Find(l.User);
             if (u == null || !u.Active) { Gone(); return; }
             string deny = Throttle.Deny(u.Name);
@@ -422,6 +446,10 @@ namespace NowNet
             VPath vp; VEntry e;
             try { vp = fs.Resolve(l.Path); e = fs.Stat(vp); } catch (VfsException) { Gone(); return; }
             if (e == null) { Gone(); return; }
+            // 횟수는 처음부터 받을 때마다. 가운데부터 잇는 것(Range)은 처음을 받아 간 주소만
+            bool middle = !e.IsDir && r["Range"] is string rg && rg.StartsWith("bytes=") && !rg.StartsWith("bytes=0-") && rg.IndexOf(',') < 0;
+            if (!l.Take(Door.Key(Ip), middle)) { Gone(); return; }
+            Gate.Busy();
             var hs = Hub.Open("Web", _ep, () => { try { _sock.Close(); } catch { } }); hs.User = u.Name;
             try
             {
@@ -430,18 +458,42 @@ namespace NowNet
             }
             finally { Hub.Close(hs); }
         }
-        static void Counted(ShareLink l)
+        /// <summary>받기함 (/d/토큰): 로그인 없이 올리기만. 안의 목록 · 이름이 겹쳤는지는 알려 주지 않음</summary>
+        void Drop(HttpReq r, string tok, Dictionary<string, string> q)
         {
-            if (l == null) return;
-            lock (Hub.Config.Links) l.Count++;
-            ThreadPool.QueueUserWorkItem(_ => { try { Hub.Config.Save(); } catch { } });
+            if (Hub.IsBanned(Ip)) { Err(429, "banned"); return; }
+            var l = DropLink.Find(Dec(tok)); if (l == null) { Hub.Fail(Ip); Thread.Sleep(300); }
+            var u = l == null ? null : Hub.Config.Find(l.User); Vfs fs = null; VPath dir = null; bool ok = l != null && !l.Dead && u != null && u.Active;
+            if (ok) try { fs = u.Fs(); dir = fs.Resolve(l.Path); ok = dir.CanWrite && fs.Stat(dir)?.IsDir == true; } catch (VfsException) { ok = false; }
+            if (r.Method == "GET")
+            {
+                var info = ok ? MiniJson.O("ok", true, "server", Hub.Config.ServerName, "title", l.Title, "left", (double)l.Left, "until", l.Expires.Substring(0, 16)) : MiniJson.O("ok", false);
+                string html; using (var s = typeof(WebConn).Assembly.GetManifestResourceStream("web.drop.html")) using (var rd = new StreamReader(s, Encoding.UTF8)) html = rd.ReadToEnd();
+                Send(ok ? 200 : 404, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html.Replace("/*INFO*/", MiniJson.Write(info).Replace("<", "\\u003c"))), new Dictionary<string, string> { ["Content-Security-Policy"] = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'", ["X-Frame-Options"] = "DENY" });
+                return;
+            }
+            if (!ok || r["X-SN"] != "1") { Err(404, "not found"); return; } if (r.Chunked || r.ContentLength < 0) { Err(411, "length required"); return; }
+            string name = DropLink.CleanName(q.TryGetValue("n", out var n) ? n : ""); long len = r.ContentLength; if (name == null) { Err(400, "name"); return; }
+            string deny = Throttle.Deny(u.Name); if (deny != null) { Err(503, deny); return; }
+            if (!l.Hold(len)) { Err(413, "too large"); return; }
+            Gate.Busy(); bool done = false; var hs = Hub.Open("Web", _ep, () => { try { _sock.Close(); } catch { } }); hs.User = u.Name; hs.Doing = "↑ " + dir.Virtual; string part = null;
+            try
+            {
+                part = Path.Combine(dir.Local, name + "." + Guid.NewGuid().ToString("N").Substring(0, 6) + ".part");
+                using (var f = new LimitedFileStream(fs, part, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1)) { var b = new byte[256 * 1024]; int k; while ((k = ReadBody(b, 0, b.Length)) > 0) { f.Write(b, 0, k); hs.Up += k; } }
+                if (q.TryGetValue("mt", out var mt) && double.TryParse(mt, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ms) && ms > 0 && ms < 4e12) try { File.SetLastWriteTimeUtc(part, NowProto.FromMs((long)ms)); } catch { }
+                string to = Path.Combine(dir.Local, name); for (int i = 0; ; i++) try { if (File.Exists(to) || Directory.Exists(to)) to = Keep.Free(Path.Combine(dir.Local, name)); File.Move(part, to); break; } catch (IOException) when (i < 20 && File.Exists(part)) { }   // 둘이 같은 이름으로 동시에
+                part = null; done = true; Hub.Event("Web", u.Name, Ip, "받기함으로 올림 " + Vfs.Join(dir.Virtual, Path.GetFileName(to)) + " (" + Kit.Size(len) + ")"); Ok();
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException && _bodyLeft == len) { _close = true; Err(500, "cannot store"); }   // 받기 시작도 못 함 (이름 · 권한)
+            finally { l.Free(len, done); if (part != null) try { File.Delete(part); } catch { } Hub.Close(hs); Gate.Wait(45000); }
         }
 
-        void Download(HttpReq r, Vfs fs, string user, Hub.Session hs, string p, bool inline, ShareLink link = null)
+        void Download(HttpReq r, Vfs fs, string user, Hub.Session hs, string p, bool inline, ShareLink link = null, string ver = null)
         {
-            var vp = fs.Resolve(p); var e = fs.Stat(vp);
+            var vp = fs.Resolve(p); var e = ver != null ? new VEntry { Name = vp.Name, MTime = DateTime.UtcNow } : fs.Stat(vp);
             if (e == null || e.IsDir) { Err(404, "not found"); return; }
-            using (var f = fs.OpenRead(vp))
+            using (var f = ver != null ? Versions.Open(fs, vp, ver) : fs.OpenRead(vp))
             {
                 long len = f.Length, start = 0, end = len - 1; int code = 200;
                 var rg = r["Range"];
@@ -462,8 +514,9 @@ namespace NowNet
                 };
                 if (inline && DavConn.Mime(e.Name).StartsWith("text/html")) h["Content-Type"] = "text/plain; charset=utf-8";   // 받은 HTML 을 이 사이트에서 실행하지 않게
                 if (code == 206) h["Content-Range"] = "bytes " + start + "-" + end + "/" + len;
+                if (DavConn.Active((string)h["Content-Type"])) h["Content-Security-Policy"] = DavConn.Sandbox;   // 그림(SVG)에 든 스크립트가 로그인한 사람의 이름으로 돌지 않게
                 Head(code, h, end - start + 1);
-                if (start == 0 && code == 200) { Hub.Event("Web", user, Ip, (link != null ? "공유 링크로 받음 " : "받음 ") + vp.Virtual); Counted(link); }
+                if (start == 0 && (code == 200 || link != null)) Hub.Event("Web", user, Ip, (link != null ? "공유 링크로 받음 " : "받음 ") + vp.Virtual);
                 hs.Doing = "↓ " + vp.Virtual;
                 f.Position = start;
                 var b = new byte[256 * 1024]; long left = end - start + 1;
@@ -479,15 +532,15 @@ namespace NowNet
             string name = (items.Count == 1 ? items[0].Name : user + "-files") + ".zip";
             Head(200, new Dictionary<string, string> { ["Content-Type"] = "application/zip", ["Connection"] = "close", ["Content-Disposition"] = "attachment; filename*=UTF-8''" + Uri.EscapeDataString(name) }, -1);
             _close = true;
-            Counted(link);
             Hub.Event("Web", user, Ip, (link != null ? "공유 링크로 ZIP 받음 " : "ZIP 받음 ") + string.Join(", ", items.Select(v => v.Virtual).Take(5)) + (items.Count > 5 ? " …" : ""));
             using (var cs = new CountStream(_s, n => hs.Down += n))
             using (var z = new ZipArchive(cs, ZipArchiveMode.Create, true, Encoding.UTF8))
             {
-                void Add(VPath v, string rel)
+                void Add(VPath v, string rel, int deep = 0)
                 {
+                    if (deep > 100) return;   // 서로를 가리키는 링크
                     var e = fs.Stat(v); if (e == null) return;
-                    if (e.IsDir) { z.CreateEntry(rel + "/"); foreach (var c in fs.List(v).ToList()) Add(fs.Resolve(Vfs.Join(v.Virtual, c.Name)), rel + "/" + c.Name); return; }
+                    if (e.IsDir) { z.CreateEntry(rel + "/"); foreach (var c in fs.List(v).ToList()) Add(fs.Resolve(Vfs.Join(v.Virtual, c.Name)), rel + "/" + c.Name, deep + 1); return; }
                     var ze = z.CreateEntry(rel, NoCompress(e.Name) ? CompressionLevel.NoCompression : CompressionLevel.Fastest);
                     ze.LastWriteTime = e.MTime.ToLocalTime();
                     using (var src = fs.OpenRead(v)) using (var dst = ze.Open()) src.CopyTo(dst, 256 * 1024);
@@ -513,7 +566,13 @@ namespace NowNet
         }
 
         // ───── 관리자 ─────
-        void Admin(HttpReq r, string api, Dictionary<string, string> q)
+        void Admin(HttpReq r, string api, Dictionary<string, string> q, WebSession me)
+        {
+            if (r.Method != "POST") { if (api == "state" || api == "dirs") Admin(api, q, me, null); else Err(405, "POST"); return; }
+            var body = ReadJson();   // 잠그기 전에 다 받음
+            lock (Hub.ConfigLock) { Hub.Adopt(ServerConfig.Reload() ?? Hub.Config); Admin(api, q, me, body); }   // 창 · 명령줄 · 마지막 로그인 저장과 엇갈려 서로의 것을 되돌리지 않게
+        }
+        void Admin(string api, Dictionary<string, string> q, WebSession me, object body)
         {
             var c = Hub.Config;
             switch (api)
@@ -521,7 +580,7 @@ namespace NowNet
                 case "state": Json(State()); return;
                 case "config":
                 {
-                    var b = ReadJson();
+                    var b = body;
                     bool B(string k, bool d) => MiniJson.Get(b, k) is bool x ? x : d;
                     int P(string k, int d) { var v = MiniJson.Get(b, k); if (v == null) return d; int n = (int)MiniJson.Num(b, d, k); if (n < 1 || n > 65535) throw new Exception("port 1-65535: " + k); return n; }
                     c.Sftp = B("sftp", c.Sftp); c.Ftp = B("ftp", c.Ftp); c.Dav = B("dav", c.Dav); c.Now = B("now", c.Now); c.Web = B("web", c.Web);
@@ -530,7 +589,8 @@ namespace NowNet
                     c.PasvMin = P("pasvMin", c.PasvMin); c.PasvMax = P("pasvMax", c.PasvMax);
                     var nm = MiniJson.Str(b, "serverName"); if (!string.IsNullOrWhiteSpace(nm)) c.ServerName = nm.Trim();
                     if (MiniJson.Get(b, "limits") is object lo) c.Limits = Limits.FromJson(lo);
-                    c.Recycle = B("recycle", c.Recycle);
+                    c.Recycle = B("recycle", c.Recycle); if (MiniJson.Get(b, "keepFree") is double kf) c.KeepFreeMB = (int)Math.Max(0, Math.Min(1e7, kf));
+                    c.Versions = B("versions", c.Versions); if (MiniJson.Get(b, "versionsDays") is double vd) c.VersionsDays = (int)Math.Max(1, Math.Min(3650, vd)); if (MiniJson.Get(b, "versionsCount") is double vc) c.VersionsCount = (int)Math.Max(1, Math.Min(1000, vc));
                     foreach (var k in new[] { "allowIps", "denyIps" })
                     {
                         if (!(MiniJson.Get(b, k) is string v)) continue;
@@ -547,7 +607,7 @@ namespace NowNet
                 }
                 case "user":
                 {
-                    var b = ReadJson();
+                    var b = body;
                     string name = (MiniJson.Str(b, "name") ?? "").Trim(); bool isNew = MiniJson.Bool(b, false, "isNew");
                     string pass = MiniJson.Str(b, "pass") ?? "";
                     var u = c.Find(name);
@@ -583,7 +643,7 @@ namespace NowNet
                 }
                 case "userdel":
                 {
-                    var b = ReadJson(); var u = c.Find(MiniJson.Str(b, "name") ?? "");
+                    var b = body; var u = c.Find(MiniJson.Str(b, "name") ?? "");
                     if (u == null) { Err(404, "not found"); return; }
                     c.Users.Remove(u); c.Save(); KickUser(u.Name);
                     Hub.Event("Web", "admin", Ip, "웹 관리: 사용자 지움 " + u.Name);
@@ -591,22 +651,23 @@ namespace NowNet
                 }
                 case "unshare":
                 {
-                    var b = ReadJson();
+                    var b = body;
                     if (ShareLink.Remove(MiniJson.Str(b, "id") ?? "")) Hub.Event("Web", "admin", Ip, "웹 관리: 공유 링크 끊음");
                     Ok(); return;
                 }
+                case "undrop": { var b = body; if (DropLink.Remove(MiniJson.Str(b, "id") ?? "")) Hub.Event("Web", "admin", Ip, "웹 관리: 받기함 닫음"); Ok(); return; }
                 case "kick":
                 {
-                    var b = ReadJson(); int id = (int)MiniJson.Num(b, 0, "id");
+                    var b = body; int id = (int)MiniJson.Num(b, 0, "id");
                     if (Hub.Sessions.TryGetValue(id, out var se)) { try { se.Kick?.Invoke(); } catch { } Hub.Close(se); Hub.Event("Web", "admin", Ip, "웹 관리: 연결 끊음 " + se.User + " (" + se.Proto + ")"); }
                     Ok(); return;
                 }
                 case "adminpw":
                 {
-                    var b = ReadJson(); string old = MiniJson.Str(b, "old") ?? "", nw = MiniJson.Str(b, "new") ?? "";
-                    if (!c.Admin.Check(old)) { Thread.Sleep(700); Hub.Fail(Ip); Err(401, "지금 비밀번호가 맞지 않습니다."); return; }
+                    var b = body; string old = MiniJson.Str(b, "old") ?? "", nw = MiniJson.Str(b, "new") ?? "";
+                    if (!Hub.LoginAdmin(old, Ip)) { Thread.Sleep(700); Err(401, "지금 비밀번호가 맞지 않습니다."); return; }
                     if (nw.Length < 8) { Err(400, "관리자 비밀번호는 8자 이상이어야 합니다."); return; }
-                    var a = new User { Name = "admin" }; a.SetPassword(nw); c.Admin = a; c.Save();
+                    var a = new User { Name = "admin" }; a.SetPassword(nw); c.Admin = a; me.Hash = a.Hash; c.Save();
                     Hub.Event("Web", "admin", Ip, "웹 관리: 관리자 비밀번호 바꿈");
                     Ok(); return;
                 }
@@ -660,8 +721,8 @@ namespace NowNet
                 "config", MiniJson.O("sftp", c.Sftp, "ftp", c.Ftp, "dav", c.Dav, "now", c.Now, "web", c.Web,
                     "sftpPort", (double)c.SftpPort, "ftpPort", (double)c.FtpPort, "davPort", (double)c.DavPort, "nowPort", (double)c.NowPort, "webPort", (double)c.WebPort,
                     "pasvMin", (double)c.PasvMin, "pasvMax", (double)c.PasvMax, "lanOnly", c.LanOnly, "ftpTlsRequired", c.FtpTlsRequired, "davTls", c.DavTls, "webTls", c.WebTls,
-                    "discovery", c.Discovery, "serverName", c.ServerName, "recycle", c.Recycle, "allowIps", c.AllowIps, "denyIps", c.DenyIps),
-                "links", LinksJson(),
+                    "discovery", c.Discovery, "serverName", c.ServerName, "recycle", c.Recycle, "keepFree", (double)c.KeepFreeMB, "versions", c.Versions, "versionsDays", (double)c.VersionsDays, "versionsCount", (double)c.VersionsCount, "allowIps", c.AllowIps, "denyIps", c.DenyIps),
+                "links", LinksJson(), "drops", c.Drops.Select(x => x.Public()).ToList(),
                 "limits", c.Limits.ToJson(),
                 "users", users, "sessions", sess, "events", ev);
         }
