@@ -1,5 +1,14 @@
 # 변경 내역
 
+
+## 1.4.1
+
+새 앱 아이콘을 적용했습니다. 기기별 표시와 설치 동작은 추가 확인이 필요합니다.
+
+---
+
+Updated app artwork. Installation and device-specific behavior need further verification.
+
 ## 1.4.0 (2027-01-01) — 양쪽 맞추기, 맡겨 두기, 받기함, 앞의 버전 · Two-way sync, send later, drop boxes, earlier versions
 **서버를 켜 두고 쓴다면 꼭 업데이트해 주세요.** 로그인하지 않은 사람이 서버를 멈추게 할 수 있던 문제를 비롯해 보안 문제 여럿을 고쳤습니다.
 - **양쪽 맞추기 (PC · 리눅스)**: 내 폴더와 서버 폴더를 서로 같게 합니다. 무엇이 바뀌는지 먼저 보고 하나씩 바꿀 수 있습니다. 덮거나 지우는 파일은 그 폴더의 `.syncpier-kept` 에 남기고, 양쪽에서 모두 고친 파일은 둘 다 남깁니다
